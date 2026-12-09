@@ -39,16 +39,16 @@ LOG_DIR="logs"
 DATABASE_URL="sqlite:///./data/knowledge_navigator.db"
 
 LLM_PROVIDER="gemini"
-LLM_MODEL="gemini-2.5-flash"
+LLM_MODEL="gemini-flash-latest"
+VLM_PROVIDER="gemini"
+VLM_MODEL="gemini-flash-latest"
 EMBEDDING_PROVIDER="sentence-transformers"
 EMBEDDING_MODEL="sentence-transformers/all-MiniLM-L6-v2"
 RERANKER_PROVIDER="sentence-transformers"
 RERANKER_MODEL="cross-encoder/ms-marco-MiniLM-L-6-v2"
 FAISS_METRIC="L2"
 
-GROQ_API_KEY=""
 GEMINI_API_KEY=""
-OPENAI_API_KEY=""
 
 SMTP_HOST=""
 SMTP_PORT=587

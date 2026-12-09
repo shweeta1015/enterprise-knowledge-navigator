@@ -59,7 +59,6 @@ class RagAssistantService:
     """Answers enterprise queries strictly grounded in retrieved evidence with verifiable citations."""
 
     def __init__(self):
-        self.groq_api_key = os.getenv("GROQ_API_KEY", "") or settings.GROQ_API_KEY
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "") or settings.GEMINI_API_KEY
 
     def _get_gemini_api_key(self) -> str:
@@ -68,12 +67,6 @@ class RagAssistantService:
             return os.environ["GEMINI_API_KEY"].strip()
         return (getattr(settings, "GEMINI_API_KEY", "") or self.gemini_api_key or "").strip()
 
-    def _get_groq_api_key(self) -> str:
-        """Resolves GROQ_API_KEY dynamically from environment or Settings."""
-        if "GROQ_API_KEY" in os.environ:
-            return os.environ["GROQ_API_KEY"].strip()
-        return (getattr(settings, "GROQ_API_KEY", "") or self.groq_api_key or "").strip()
-
     def _get_gemini_model(self) -> str:
         candidate = (getattr(settings, "LLM_MODEL", "") or "").strip()
         if candidate.lower().startswith("gemini"):
@@ -81,13 +74,7 @@ class RagAssistantService:
         vlm_model = (getattr(settings, "VLM_MODEL", "") or "").strip()
         if vlm_model.lower().startswith("gemini"):
             return vlm_model
-        return "gemini-2.5-flash"
-
-    def _get_groq_model(self) -> str:
-        candidate = (getattr(settings, "LLM_MODEL", "") or "").strip()
-        if candidate and not candidate.lower().startswith("gemini"):
-            return candidate
-        return "llama-3.3-70b-versatile"
+        return "gemini-flash-latest"
 
     def is_prompt_injection(self, question: str) -> bool:
         """Detects prompt injection or jailbreak attempts attempting to override security directives."""
@@ -569,16 +556,12 @@ class RagAssistantService:
         enable_graphrag: bool = True
     ) -> Optional[Dict[str, Any]]:
         """
-        Synthesizes an answer using configured cloud LLM (Gemini via google-genai or Groq)
+        Synthesizes an answer using Google Gemini (google-genai)
         with fallback to deterministic grounded extractive synthesis.
         Applies post-generation claim validation to ensure all claims are strictly backed by evidence.
         """
-        provider = (getattr(settings, "LLM_PROVIDER", "") or "gemini").strip().lower()
         gemini_key = self._get_gemini_api_key()
-        groq_key = self._get_groq_api_key()
-
-        use_gemini = bool(gemini_key) and (provider == "gemini" or not (provider == "groq" and groq_key))
-        if use_gemini:
+        if gemini_key:
             gemini_res = self._call_gemini_llm(
                 question=question,
                 context=context,
@@ -591,34 +574,6 @@ class RagAssistantService:
                 if gemini_res.get("abstained"):
                     return None
                 return gemini_res
-
-        if groq_key:
-            try:
-                llm_candidate = self._call_groq_llm(question, context, groq_key)
-                if llm_candidate:
-                    if self._is_abstention_text(llm_candidate):
-                        return None
-                    val_res = self.validate_answer_evidence(llm_candidate, context, graph_evidence)
-                    if val_res["claim_support_rate"] >= 0.70:
-                        final_ans = llm_candidate
-                        if contradictions:
-                            conflict_warning = "\n\n⚠️ " + "\n⚠️ ".join(contradictions)
-                            final_ans += conflict_warning
-
-                        return {
-                            "answer": final_ans,
-                            "confidence": 0.95 if val_res["claim_support_rate"] >= 0.9 else 0.85,
-                            "is_grounded": True,
-                            "verification_status": "conflict_detected" if contradictions else "verified",
-                            "claim_support_rate": val_res["claim_support_rate"],
-                            "verified_claims_count": val_res["verified_claims_count"],
-                            "unverified_claims_count": val_res["unverified_claims_count"],
-                            "synthesis_engine": "groq_llm_verified"
-                        }
-                    else:
-                        logger.warning("Groq LLM output failed evidence validation. Falling back to deterministic extractive synthesis.")
-            except Exception as e:
-                logger.warning(f"Groq LLM call failed: {type(e).__name__}. Falling back to deterministic synthesis.")
 
         # Deterministic Grounded Extractive Synthesis
         return self._grounded_extractive_synthesis(question, context, citations, graph_evidence, contradictions, enable_graphrag=enable_graphrag)
@@ -667,13 +622,13 @@ class RagAssistantService:
 
         user_prompt = f"Enterprise Context:\n{context}{conflict_note}\n\nQuestion: {question}"
 
-        def _invoke() -> str:
+        def _invoke(target_model: str) -> str:
             from google import genai
             from google.genai import types
 
             client = genai.Client(api_key=api_key)
             response = client.models.generate_content(
-                model=model_name,
+                model=target_model,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=system_prompt,
@@ -683,10 +638,23 @@ class RagAssistantService:
             )
             return (response.text or "").strip()
 
+        def _invoke_with_fallback() -> str:
+            try:
+                return _invoke(model_name)
+            except Exception as err:
+                err_str = str(err)
+                if ("404" in err_str or "NOT_FOUND" in err_str) and model_name != "gemini-flash-latest":
+                    logger.warning(f"Gemini model '{model_name}' unavailable (404). Retrying with 'gemini-flash-latest'.")
+                    return _invoke("gemini-flash-latest")
+                raise
+
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(_invoke)
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            try:
+                future = executor.submit(_invoke_with_fallback)
                 raw_text = future.result(timeout=timeout_sec)
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
 
             if not raw_text:
                 return None
@@ -748,42 +716,6 @@ class RagAssistantService:
         except Exception as e:
             logger.warning(f"Gemini LLM call failed ({type(e).__name__}). Falling back to deterministic synthesis.")
             return None
-
-    def _call_groq_llm(self, question: str, context: str, api_key: Optional[str] = None) -> Optional[str]:
-        resolved_key = (api_key or self._get_groq_api_key()).strip()
-        if not resolved_key:
-            return None
-        system_prompt = (
-            "You are the Enterprise Knowledge Navigator AI Assistant. "
-            "Answer the user's question STRICTLY based on the provided enterprise context. "
-            "Cite sources using [Document, Page X] markers. "
-            "If the context does not contain the answer, explicitly state that the available enterprise knowledge base does not support a reliable answer. "
-            "Do not invent facts, citations, dates, numbers, or unsupported policies."
-        )
-        user_prompt = f"Enterprise Context:\n{context}\n\nQuestion: {question}\n\nGrounded Answer:"
-
-        headers = {
-            "Authorization": f"Bearer {resolved_key}",
-            "Content-Type": "application/json"
-        }
-        payload = {
-            "model": self._get_groq_model(),
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ],
-            "temperature": 0.05,
-            "max_tokens": 800
-        }
-
-        with httpx.Client(timeout=15.0) as client:
-            resp = client.post("https://api.groq.com/openai/v1/chat/completions", json=payload, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["choices"][0]["message"]["content"]
-            else:
-                logger.warning(f"Groq API returned HTTP {resp.status_code}.")
-                return None
 
     def _normalize_root(self, w: str) -> str:
         """Stems common English suffixes to ensure lemma/root matching."""

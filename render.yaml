@@ -40,7 +40,7 @@ services:
       - key: LLM_PROVIDER
         value: "gemini"
       - key: LLM_MODEL
-        value: "gemini-2.5-flash"
+        value: "gemini-flash-latest"
       - key: EMBEDDING_PROVIDER
         value: "sentence-transformers"
       - key: EMBEDDING_MODEL

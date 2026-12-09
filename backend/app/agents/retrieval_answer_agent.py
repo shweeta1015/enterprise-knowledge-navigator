@@ -999,9 +999,12 @@ class RetrievalAnswerAgent:
             def _invoke():
                 return self.graph.invoke(initial_state)
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            try:
                 future = executor.submit(_invoke)
                 final_state = future.result(timeout=timeout_sec)
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
 
         except Exception as e:
             error_msg = f"LangGraph Retrieval & Answer workflow failed: {str(e)}"

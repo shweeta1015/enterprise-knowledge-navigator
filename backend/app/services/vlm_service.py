@@ -29,7 +29,7 @@ class VLMDocumentService:
 
     def __init__(self):
         self.provider = settings.VLM_PROVIDER or "gemini"
-        self.model = settings.VLM_MODEL or "gemini-2.5-flash"
+        self.model = settings.VLM_MODEL or "gemini-flash-latest"
         self.timeout_seconds = float(getattr(settings, "VLM_TIMEOUT_SECONDS", 20.0) or 20.0)
 
     def _get_gemini_api_key(self) -> str:
@@ -208,22 +208,40 @@ class VLMDocumentService:
                 contents.append(f"Page {page_num}:")
                 contents.append(types.Part.from_bytes(data=img_bytes, mime_type="image/png"))
 
-            response = client.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    temperature=0.1,
-                    response_mime_type="application/json"
+            try:
+                response = client.models.generate_content(
+                    model=self.model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        response_mime_type="application/json"
+                    )
                 )
-            )
+            except Exception as err:
+                err_str = str(err)
+                if ("404" in err_str or "NOT_FOUND" in err_str) and self.model != "gemini-flash-latest":
+                    logger.warning(f"Gemini VLM model '{self.model}' unavailable (404). Retrying with 'gemini-flash-latest'.")
+                    response = client.models.generate_content(
+                        model="gemini-flash-latest",
+                        contents=contents,
+                        config=types.GenerateContentConfig(
+                            temperature=0.1,
+                            response_mime_type="application/json"
+                        )
+                    )
+                else:
+                    raise
             raw_text = (response.text or "").strip()
             parsed = json.loads(raw_text)
             return parsed
 
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            try:
                 future = executor.submit(_invoke_gemini)
                 parsed = future.result(timeout=timeout_sec)
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
 
             return {
                 "vlm_used": True,

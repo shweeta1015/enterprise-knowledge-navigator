@@ -50,9 +50,9 @@ class Settings(BaseSettings):
 
     # AI Model Providers & VLM Configuration
     LLM_PROVIDER: str = "gemini"
-    LLM_MODEL: str = "gemini-2.5-flash"
+    LLM_MODEL: str = "gemini-flash-latest"
     VLM_PROVIDER: str = "gemini"
-    VLM_MODEL: str = "gemini-2.5-flash"
+    VLM_MODEL: str = "gemini-flash-latest"
     VLM_TIMEOUT_SECONDS: float = 20.0
     AGENT_TIMEOUT_SECONDS: float = 30.0
     EMBEDDING_PROVIDER: str = "sentence-transformers"
@@ -62,7 +62,6 @@ class Settings(BaseSettings):
     FAISS_METRIC: str = "L2"
 
     # API Keys
-    GROQ_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
 

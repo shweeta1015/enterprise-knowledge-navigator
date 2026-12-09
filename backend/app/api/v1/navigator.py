@@ -185,13 +185,16 @@ def _ingest_validated_file(
     except Exception as e:
         logger.error(f"Error indexing validated document {safe_filename}: {e}")
         db.rollback()
-        doc_err = db.query(DocumentRecord).filter(DocumentRecord.id == doc_id).first()
-        if doc_err:
-            doc_err.status = "error"
-            doc_err.validation_status = "failed"
-            doc_err.error_message = str(e)
+        try:
+            db.query(ChunkRecord).filter(ChunkRecord.document_id == doc_id).delete()
+            doc_err = db.query(DocumentRecord).filter(DocumentRecord.id == doc_id).first()
+            if doc_err:
+                db.delete(doc_err)
             db.commit()
+        except Exception:
+            db.rollback()
         vector_index_service.remove_document_chunks(doc_id)
+        saved_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Failed to index validated document: {str(e)}"

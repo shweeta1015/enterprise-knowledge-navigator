@@ -1,8 +1,7 @@
 """
 Practical Scenario-Based Evaluation Service.
-Replaces traditional ranking metrics (Precision@K, Recall@K, MRR) with
-real end-to-end scenario testing of the LangGraph Retrieval & Answer Agent,
-citation verification, abstention, and role-based document protection.
+Executes live end-to-end scenario testing of the LangGraph Retrieval & Answer Agent,
+evidence sufficiency, citation verification, abstention, and role-based document protection.
 """
 
 import json

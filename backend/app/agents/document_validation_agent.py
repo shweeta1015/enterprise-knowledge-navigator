@@ -1073,9 +1073,12 @@ class DocumentValidationAgent:
             def _run_graph():
                 return self.graph.invoke(initial_state)
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            try:
                 future = executor.submit(_run_graph)
                 final_state = future.result(timeout=timeout_sec)
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
 
         except concurrent.futures.TimeoutError:
             error_msg = f"Document validation timed out after {timeout_sec:.1f}s."

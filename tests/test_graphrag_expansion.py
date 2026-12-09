@@ -16,7 +16,6 @@ client = TestClient(app)
 def _force_local_extractive_for_graphrag_toggle(monkeypatch):
     """Keep GraphRAG deterministic toggle tests hermetic regardless of local .env cloud keys."""
     monkeypatch.setattr(rag_assistant_service, "_get_gemini_api_key", lambda: "")
-    monkeypatch.setattr(rag_assistant_service, "_get_groq_api_key", lambda: "")
 
 
 def test_graphrag_relational_toggle_behavior():

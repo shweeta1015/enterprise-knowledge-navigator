@@ -620,7 +620,7 @@ def build_demo_qa_document():
         "How to Use This Demonstration Guide:",
         "This presentation guide is designed to help you conduct a live demonstration of Enterprise Knowledge Navigator "
         "before your college faculty and project examiner. The demonstration is divided into two distinct testing categories:\n\n"
-        "• Category A (12 Answerable Questions): Demonstrates Grounded RAG, hybrid search accuracy (BM25 + Semantic), "
+        "• Category A (12 Answerable Questions): Demonstrates Grounded RAG, neural retrieval accuracy (FAISS L2 + Cross-Encoder), "
         "and exact source page citation generation.\n"
         "• Category B (10 Unanswerable Questions): Demonstrates Heuristic Abstention and zero-hallucination defense, proving "
         "that the platform strictly declines to answer when information is absent rather than fabricating false facts.",
@@ -869,7 +869,7 @@ def build_demo_qa_document():
     sum_headers = ["Evaluation Metric", "Category A: Answerable Inquiries", "Category B: Deliberately Absent Inquiries"]
     sum_rows = [
         ["Query Context", "Information present in uploaded handbook", "Information completely absent from document"],
-        ["Retrieval Outcome", "High similarity chunks retrieved (BM25 + Dense Vectors)", "Low/zero similarity scores below threshold"],
+        ["Retrieval Outcome", "High-relevance chunks retrieved (FAISS L2 + Cross-Encoder)", "No sufficient semantic evidence above threshold"],
         ["System Behavior", "Grounded RAG synthesis with page citations", "Heuristic Abstention triggered immediately"],
         ["Confidence Score", "High (0.85 – 0.98)", "0.0 (Insufficient Evidence)"],
         ["Citation Output", "[Northstar_Employee_Policy_Handbook.pdf, Page X]", "None (No citation fabricated)"],

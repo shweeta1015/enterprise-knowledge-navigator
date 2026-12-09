@@ -85,21 +85,6 @@ class RelationRecord(Base):
     document = relationship("DocumentRecord", back_populates="relations")
 
 
-class EvaluationRunRecord(Base):
-    """Stores persistent quantitative evaluation runs and quality telemetry."""
-    __tablename__ = "evaluation_runs"
-
-    id = Column(String(36), primary_key=True, index=True)
-    run_timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    query_count = Column(Integer, nullable=False)
-    precision_at_k = Column(Float, nullable=False)
-    recall_at_k = Column(Float, nullable=False)
-    mrr_score = Column(Float, nullable=False) # Mean Reciprocal Rank
-    groundedness_score = Column(Float, nullable=False)
-    average_latency_ms = Column(Float, nullable=False)
-    summary_notes = Column(Text, nullable=True)
-
-
 class SystemLogRecord(Base):
     """Stores operational events and audit logs."""
     __tablename__ = "system_logs"

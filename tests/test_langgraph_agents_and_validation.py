@@ -373,7 +373,7 @@ def test_validation_agent_partial_readability_and_vlm_handling():
         "vlm_used": True,
         "vlm_available": True,
         "provider": "gemini",
-        "model": "gemini-2.5-flash",
+        "model": "gemini-flash-latest",
         "status": "completed",
         "has_visual_content": True,
         "is_blank": False,

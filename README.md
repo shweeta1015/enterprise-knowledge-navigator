@@ -1,53 +1,63 @@
 # Enterprise Knowledge Navigator
 
-An AI-powered enterprise knowledge management and retrieval system featuring LangGraph-orchestrated document validation, semantic FAISS L2 vector search, Cross-Encoder reranking, grounded RAG/GraphRAG question answering with citation verification, and role-based access control.
+An AI-powered enterprise knowledge management, document validation, and neural retrieval platform built with **FastAPI**, **LangGraph**, **Sentence Transformers**, **FAISS (`IndexFlatL2`)**, **Cross-Encoder Reranking**, **Google Gemini**, **SQLite**, and a **D3.js** Knowledge Graph.
 
 ---
 
 ## Table of Contents
 
-- [1. Problem Statement & Objectives](#1-problem-statement--objectives)
-- [2. Key Features](#2-key-features)
-- [3. System Architecture](#3-system-architecture)
-- [4. Technology Stack](#4-technology-stack)
-- [5. Agentic Workflows & Pipelines](#5-agentic-workflows--pipelines)
-- [6. Retrieval Architecture](#6-retrieval-architecture)
-- [7. Role-Based Access Control (RBAC)](#7-role-based-access-control-rbac)
-- [8. Project Folder Structure](#8-project-folder-structure)
-- [9. Installation & Environment Setup](#9-installation--environment-setup)
-- [10. Running the Application & Tests](#10-running-the-application--tests)
-- [11. Sample Demonstration Guide](#11-sample-demonstration-guide)
-- [12. Application Screenshots](#12-application-screenshots)
-- [13. Known Implementation Limitations](#13-known-implementation-limitations)
+- [1. Project Overview](#1-project-overview)
+- [2. Problem Statement & Objectives](#2-problem-statement--objectives)
+- [3. Key Features](#3-key-features)
+- [4. System Architecture](#4-system-architecture)
+- [5. Final Technology Stack](#5-final-technology-stack)
+- [6. LangGraph Agents & Workflows](#6-langgraph-agents--workflows)
+- [7. Neural Retrieval, GraphRAG & Gemini Generation](#7-neural-retrieval-graphrag--gemini-generation)
+- [8. Role-Based Access Control & Security](#8-role-based-access-control--security)
+- [9. Project Directory Structure](#9-project-directory-structure)
+- [10. Installation & Environment Setup](#10-installation--environment-setup)
+- [11. Running the Application & API Docs](#11-running-the-application--api-docs)
+- [12. Running Tests & Quality Checks](#12-running-tests--quality-checks)
+- [13. Sample Demonstration Workflow](#13-sample-demonstration-workflow)
+- [14. Application Screenshots](#14-application-screenshots)
+- [15. Known Limitations & Future Improvements](#15-known-limitations--future-improvements)
 
 ---
 
-## 1. Problem Statement & Objectives
+## 1. Project Overview
+
+Enterprise Knowledge Navigator enables teams to ingest PDF, DOCX, and TXT files through an automated AI validation gate, search documents semantically using dense neural embeddings and Cross-Encoder reranking, explore connected concepts in an interactive Knowledge Graph, and obtain verified, citation-backed answers—while strictly enforcing user and document-level access permissions in the backend.
+
+---
+
+## 2. Problem Statement & Objectives
 
 ### Problem Statement
-Organizations store critical operational knowledge across scattered PDF, DOCX, and TXT files. Traditional file search relies on rigid keyword matching that fails on paraphrased questions, accepts invalid or blank uploads without quality gates, exposes sensitive documents without granular access enforcement, and often allows generative AI tools to hallucinate answers without verifiable citations.
+Institutional policies, handbooks, and technical manuals frequently live across unstructured documents where standard keyword search misses paraphrased questions, unvalidated uploads clutter repositories with blank or corrupted files, sensitive documents lack fine-grained authorization boundaries, and unconstrained LLM chatbots fabricate ungrounded answers.
 
 ### Project Objectives
-- **Automated Quality Gate**: Inspect uploaded PDF, DOCX, and TXT documents for format integrity, blank pages, duplicates, readability, and visual content before indexing.
-- **Semantic Precision Retrieval**: Replace sparse lexical heuristics with dense semantic embeddings (`Sentence Transformers`), exact Euclidean nearest-neighbor indexing (`FAISS IndexFlatL2`), and pairwise `Cross-Encoder` reranking.
-- **Grounded, Citation-Verified Q&A**: Enforce multi-step evidence sufficiency checks, verifiable database-backed source citations, and strict abstention when answers are absent from authorized documents.
-- **Zero-Trust RBAC**: Isolate document access, semantic retrieval, Knowledge Graph exploration, saved insights, and exports across **Admin**, **Knowledge Worker**, and **Analyst** roles.
+1. **Prevent Invalid Ingestion**: Automatically inspect every uploaded file for format integrity, duplicates, blank pages, readability, and visual content before indexing.
+2. **High-Precision Neural Retrieval**: Combine semantic bi-encoder embeddings (`all-MiniLM-L6-v2`), exact Euclidean nearest-neighbor search (`FAISS IndexFlatL2`), and pairwise `Cross-Encoder` reranking (`ms-marco-MiniLM-L-6-v2`).
+3. **Verifiable Grounded Q&A**: Orchestrate query analysis, RBAC filtering, retrieval, evidence sufficiency checks, Gemini generation, and 5-point citation verification via **LangGraph**, abstaining cleanly whenever evidence is absent.
+4. **Enforce Backend Security**: Guarantee that selecting a role in the UI never bypasses backend JWT authentication, RBAC permissions, or document access controls.
 
 ---
 
-## 2. Key Features
+## 3. Key Features
 
-- **Two-Stage Validated Document Ingestion**: Format & magic-byte validation, SHA-256 exact & near-duplicate detection, blank/readability analysis, and optional Gemini multimodal VLM inspection for scanned/image-only PDFs (`ACCEPT`, `REJECT`, or `MANUAL_REVIEW`).
-- **Neural Semantic Search & Cross-Encoder Reranking**: Three retrieval modes (`reranked`, `faiss_l2`, `semantic`) with extracted 1–3 sentence focused passages, term highlighting, L2/logit transparency, and expandable full chunks.
-- **Grounded AI Assistant (RAG + GraphRAG)**: LangGraph-coordinated question answering using Google Gemini (`google-genai`) or deterministic extractive synthesis, backed by a 5-point citation verification gate and strict out-of-domain abstention.
-- **Interactive D3.js Knowledge Graph**: Extracts typed entities (`PERSON`, `ORG`, `TECH`, `POLICY`, `PRODUCT`) and relationships (`MANAGES`, `DEVELOPS`, `OPERATES_IN`, `GOVERNS`, `INTEGRATES_WITH`) filtered by caller document permissions.
-- **Agent Execution Telemetry**: Persists sanitized LangGraph node traces, latencies, and outcomes to SQLite (`agent_execution_logs`) for live inspection in **Agent Activity**.
-- **Scenario-Based Evaluation**: Runs practical end-to-end verification scenarios covering grounded answers, citations, abstention, RBAC isolation, distractors, and incomplete queries.
-- **Workspace & Governance**: Collections, saved Q&A bookmarks, search history, user & custom role management, tamper-evident audit logs, notifications, and CSV/JSON exports.
+- **LangGraph Document Validation Agent**: Magic-byte verification, SHA-256 exact & near-duplicate checks, blank-page detection, quality screening, and Gemini Vision-Language Model (VLM) inspection for image-based PDFs (no legacy OCR pipeline).
+- **Neural Search Console (`reranked`, `faiss_l2`, `semantic`)**: Returns focused 1–3 sentence snippets, inferred section titles, term highlights, Euclidean L2 distance & Cross-Encoder scores, and expandable full-chunk views.
+- **Grounded AI Assistant (Gemini + Extractive Fallback)**: Synthesizes concise answers grounded strictly in retrieved passages and GraphRAG relations, protected by prompt-injection detection, contradiction alerts, 5-point evidence verification, and automatic abstention.
+- **RBAC-Filtered Knowledge Graph & GraphRAG**: Extracts 5 entity classes (`PERSON`, `ORG`, `TECH`, `POLICY`, `PRODUCT`) and typed relations rendered interactively via **D3.js v7**, restricted strictly to caller-authorized `document_id`s.
+- **Agent Execution Activity Telemetry**: Records real LangGraph node steps, latencies, and outcomes into `agent_execution_logs` for transparent live inspection.
+- **System-Level Scenario Evaluation**: Executes 10 end-to-end verification scenarios testing answer groundedness, document/page citation accuracy, abstention safety, RBAC isolation, distractor resilience, and incomplete query handling.
+- **Enterprise Workspace & Governance**: Interactive login role-selection cards, role-scoped dashboards (Admin, Knowledge Worker, Analyst), user & custom role CRUD, document preview/download/collections, saved insights, search history, notifications, OTP password recovery, tamper-evident audit logs, and CSV/JSON exports.
 
 ---
 
-## 3. System Architecture
+## 4. System Architecture
+
+![Overall System Architecture](docs/diagrams/arch_overall.png)
 
 ```text
 +-------------------------------------------------------------------------+
@@ -64,11 +74,11 @@ Organizations store critical operational knowledge across scattered PDF, DOCX, a
 +--------------------------------------+  +--------------------------------------+
 | Agent 1: Document Validation Agent   |  | Agent 2: Retrieval & Answer Agent    |
 | (LangGraph StateGraph)               |  | (LangGraph StateGraph)               |
-| - Magic-byte & structure verification|  | - Question & injection screening     |
+| - Magic-byte & format inspection     |  | - Query understanding & injection    |
 | - SHA-256 & near-duplicate checks    |  | - Backend RBAC doc authorization     |
-| - Native PDF/DOCX/TXT extraction     |  | - SentenceTransformer query vector   |
-| - Gemini VLM image-PDF analysis      |  | - FAISS IndexFlatL2 + GraphRAG fetch |
-| - Readability & quality classification| | - Cross-Encoder pairwise reranking   |
+| - pypdf / docx / TXT text extraction |  | - SentenceTransformer query vector   |
+| - pypdfium2 + Gemini VLM (image PDF) |  | - FAISS IndexFlatL2 + GraphRAG fetch |
+| - Blank & readability screening      |  | - Cross-Encoder pairwise reranking   |
 | -> ACCEPT / REJECT / MANUAL_REVIEW   |  | - 5-Point Citation Verification Gate |
 +------------------+-------------------+  +------------------+-------------------+
                    |                                         |
@@ -78,73 +88,90 @@ Organizations store critical operational knowledge across scattered PDF, DOCX, a
 |                  Persistence & Neural Storage Layer                     |
 | - SQLite (data/knowledge_navigator.db) via SQLAlchemy 2.0 ORM           |
 | - FAISS IndexFlatL2 (data/vector_store/faiss_l2.index)                  |
-| - Chunk Metadata Map (data/vector_store/chunks_metadata.json)           |
+| - Chunk & RBAC Map (data/vector_store/chunks_metadata.json)             |
 | - SHA-256 Embedding Cache (data/vector_store/embeddings_cache.pkl)      |
 +-------------------------------------------------------------------------+
 ```
 
-For full mathematical and workflow specifications, see [docs/architecture/ARCHITECTURE_AND_RETRIEVAL.md](docs/architecture/ARCHITECTURE_AND_RETRIEVAL.md).
+Detailed diagrams and node specifications are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
-## 4. Technology Stack
+## 5. Final Technology Stack
 
-| Layer | Technologies |
+| Component | Verified Implementation |
 | :--- | :--- |
-| **Backend API** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 |
+| **Backend & API** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 |
 | **Agent Orchestration** | LangGraph (`StateGraph`), `langchain-core` |
-| **Semantic Embeddings** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim dense vectors) |
-| **Vector Index** | `faiss-cpu` (`faiss.IndexFlatL2`, explicit Euclidean L2 metric) |
-| **Neural Reranker** | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
-| **LLM / VLM & ML** | Google Gemini (`google-genai` `gemini-2.5-flash`), deterministic extractive fallback, scikit-learn KMeans clustering |
-| **Document Parsing** | `pypdf`, `PyPDF2`, `python-docx`, `pypdfium2`, `Pillow` |
-| **Database & Persistence** | SQLite, SQLAlchemy 2.0 ORM, JSON/Pickle vector metadata caches |
-| **Security & Auth** | `PyJWT`, `python-jose`, `passlib` / `bcrypt`, RBAC dependencies |
-| **Frontend** | Semantic HTML5, CSS3, Vanilla ES6+ JavaScript, D3.js v7 |
-| **Testing & CI** | `pytest`, `pytest-asyncio`, `reportlab`, GitHub Actions, Docker |
+| **Semantic Embeddings** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim dense vectors, CPU) |
+| **Vector Retrieval** | `faiss-cpu` (`faiss.IndexFlatL2`, explicit Euclidean L2 metric) |
+| **Candidate Reranking** | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| **LLM & Multimodal VLM** | Google Gemini (`google-genai`, `gemini-flash-latest`) + deterministic extractive fallback |
+| **Document Parsing & Rendering** | `pypdf`, `PyPDF2`, `python-docx`, `pypdfium2`, `Pillow` |
+| **Database & Persistence** | SQLite, SQLAlchemy 2.0 ORM, JSON/Pickle vector metadata store |
+| **Clustering Analytics** | `scikit-learn` KMeans over Sentence Transformer embeddings (`/api/v1/ml/cluster`) |
+| **Authentication & Security** | `PyJWT`, `python-jose[cryptography]`, `passlib[bcrypt]`, RBAC guards |
+| **Frontend** | HTML5, CSS3, Vanilla ES6+ JS, D3.js v7 |
+| **Testing & DevOps** | `pytest`, `pytest-asyncio`, `reportlab`, GitHub Actions, Docker, Nginx, Caddy |
+
+See [docs/TECH_STACK.md](docs/TECH_STACK.md) for package roles.
 
 ---
 
-## 5. Agentic Workflows & Pipelines
+## 6. LangGraph Agents & Workflows
 
-### End-to-End Ingestion & Query Flow
-1. **Upload Selection & Validation**: An authorized user selects a PDF, DOCX, or TXT file and triggers `/api/v1/navigator/documents/validate`.
-2. **Agent 1 — Document Validation Agent (`backend/app/agents/document_validation_agent.py`)**:
-   - Nodes: `file_inspection` → `duplicate_check` → `content_extraction` → (conditional `vlm_visual_analysis` for image-only/low-text PDFs) → `quality_analysis` → `finalize_decision`.
-   - Blocks empty, corrupted, unsupported, gibberish, or exact duplicate files before they enter the repository or vector index.
-3. **Commit & Indexing**: Only `ACCEPT` documents (or admin-approved `MANUAL_REVIEW` uploads) proceed via `/confirm-upload` into chunking, embedding generation, FAISS L2 indexing, and Knowledge Graph extraction.
-4. **Agent 2 — Retrieval & Answer Agent (`backend/app/agents/retrieval_answer_agent.py`)**:
-   - Nodes: `understand_question` → `verify_permissions` → `embed_query` → `faiss_l2_retrieve` → `cross_encoder_rerank` → `check_evidence_sufficiency` → `generate_answer` → `verify_citations` → `finalize_response` (or `abstain_response`).
-   - Enforces one conditional retrieval retry on weak initial verification and strictly refuses unsupported answers or prompt-injection attempts.
+### Agent 1: Document Validation Workflow (`backend/app/agents/document_validation_agent.py`)
+1. `file_inspection` — Validates `.pdf` / `.docx` / `.txt` extension, 25 MB size bound, and binary headers (`%PDF-`, ZIP/OOXML structure). Rejects corrupted or unsupported files immediately.
+2. `duplicate_check` — Computes SHA-256 digest and rejects exact duplicate files.
+3. `content_extraction` — Extracts page-level text via `pypdf` / `PyPDF2` / `python-docx` / UTF-8 decoder.
+4. `vlm_visual_analysis` *(conditional)* — Triggered when a PDF lacks embedded text. Renders pages with `pypdfium2` + `Pillow` for ink-density blank detection, then invokes Gemini multimodal VLM (`gemini-flash-latest`) if `GEMINI_API_KEY` is present (no traditional OCR). Non-blank image PDFs route safely to `MANUAL_REVIEW` when VLM is unconfigured or unavailable.
+5. `quality_analysis` — Rejects blank, symbol-only, repeated-character, or headings-only files; routes partial/uncertain extractions to `MANUAL_REVIEW`.
+6. `finalize_decision` — Outputs `ACCEPT`, `REJECT`, or `MANUAL_REVIEW` and logs sanitized execution steps. Rejected uploads never enter SQLite, `faiss_l2.index`, or the Knowledge Graph, and failed indexing cleans up staged/raw files atomically.
+
+![Validation & Indexing Pipeline](docs/diagrams/pipeline_ingest.png)
+
+### Agent 2: Retrieval & Answer Workflow (`backend/app/agents/retrieval_answer_agent.py`)
+1. `understand_question` — Extracts keywords/intent, blocks prompt injection attempts (`REFUSED`), and catches incomplete single-word queries (`abstained`).
+2. `verify_permissions` — Resolves caller role and allowed `document_id`s from SQLite ACLs.
+3. `embed_query` — Encodes the query with `all-MiniLM-L6-v2` (explicit failure -> safe abstention; never silently falls back to legacy keyword search).
+4. `faiss_l2_retrieve` — Searches `faiss.IndexFlatL2` filtered strictly to authorized `document_id`s and gathers GraphRAG relations when enabled.
+5. `cross_encoder_rerank` — Scores candidate `(query, passage)` pairs with `ms-marco-MiniLM-L-6-v2` and detects conflicting numbers across sources.
+6. `check_evidence_sufficiency` — Routes empty or off-topic candidate sets to `abstain_response` (allowing 1 conditional retry on initial shortfall).
+7. `generate_answer` — Calls Gemini (`gemini-flash-latest`) or deterministic grounded extractive synthesis (`rag_assistant.py`).
+8. `verify_citations` — Runs a 5-point gate: passage relevance, claim support rate, zero unsupported facts, SQLite chunk/page citation verification, and RBAC provenance validation.
+
+![LangGraph Neural Retrieval & Citation Gate](docs/diagrams/flow_search_rag.png)
 
 ---
 
-## 6. Retrieval Architecture
+## 7. Neural Retrieval, GraphRAG & Gemini Generation
 
-Sparse lexical search (`TF-IDF`, `BM25`) and cosine similarity have been completely removed from active retrieval in favor of a two-stage neural pipeline engineered for CPU environments:
-
-1. **Sentence Transformer Embeddings (`all-MiniLM-L6-v2`)**: Converts chunks and user questions into 384-dimensional unnormalized dense vectors, cached by SHA-256 `content_hash` in `embeddings_cache.pkl`.
-2. **FAISS `IndexFlatL2` (`Euclidean / L2 Distance`)**: Indexes unnormalized `float32` chunk vectors using `faiss.METRIC_L2` (`\|q - d\|_2^2`) and pre-filters candidate indices against caller-authorized `document_id`s.
-3. **Cross-Encoder Reranking (`ms-marco-MiniLM-L-6-v2`)**: Jointly attends over `(query, candidate_chunk)` pairs from FAISS L2 (`max(top_k * 4, 20)`) to separate closely related clauses (such as *annual leave* vs. *sick leave*).
-4. **Explicit Failure Guard**: Missing or uncached embedding/reranker models raise explicit `503 Service Unavailable` / agent abstention errors rather than silently falling back to outdated keyword hacks.
+- **Document Extraction**: Extracts clean page-numbered segments from PDF, DOCX, and TXT files (`document_processor.py`) and builds overlapping chunks (`400` tokens, `60`-token overlap).
+- **Sentence Transformer Embeddings**: Encodes chunks into 384-dimensional unnormalized `float32` vectors and caches them in `embeddings_cache.pkl` by SHA-256 `content_hash`, skipping redundant encodings across restarts, uploads, and deletions.
+- **FAISS L2 Retrieval**: Uses `faiss.IndexFlatL2` (`faiss.METRIC_L2`) to compute exact Euclidean distance ($\|q - d\|_2^2$) over authorized chunk vectors.
+- **Cross-Encoder Reranking**: Reranks the top `max(top_k * 4, 20)` FAISS L2 candidates with `cross-encoder/ms-marco-MiniLM-L-6-v2` so distinct policy rules (e.g., sick leave vs. annual leave) stay cleanly separated.
+- **GraphRAG Integration**: `knowledge_graph.py` constructs entity-relation subgraphs from validated documents and expands Q&A context only with authorized `document_id` edges.
+- **Gemini Answer Generation**: Sends structured grounding instructions (`temperature=0.05`, JSON schema output) via `google-genai` and re-validates every claim in the returned response against retrieved evidence before displaying citations.
 
 ---
 
-## 7. Role-Based Access Control (RBAC)
+## 8. Role-Based Access Control & Security
 
-Backend authorization is enforced at both route-guard and `document_id` query levels across all built-in and custom roles:
-
-| Role | Default Permissions |
+### Role Capabilities & Backend Enforcement
+| Role | Access Scope |
 | :--- | :--- |
-| **Admin** | Full platform governance, user & custom role management, audit logs, system health, uploads/deletions, all authorized documents |
-| **Knowledge Worker** | Document search, Ask AI, Knowledge Graph exploration, collections, saved insights; isolated from restricted/unauthorized documents |
-| **Analyst** | Search, Ask AI, Knowledge Graph/GraphRAG exploration, scenario evaluation, and analytics exports across authorized documents |
+| **Administrator** | User & custom role provisioning, audit logs, system health, uploads/deletions, validation overrides, and authorized documents |
+| **Knowledge Worker** | Validated document uploads, neural search, Ask AI, Knowledge Graph viewing, collections, and saved insights on permitted documents |
+| **Analyst** | Neural search, Ask AI, interactive Knowledge Graph & GraphRAG analysis, 10-scenario evaluation suite, and analytics exports on permitted documents |
 
-Document access levels (`public`, `internal`, `confidential`, `restricted`) are enforced consistently across search results, Ask AI evidence selection, GraphRAG edges, previews, downloads, saved answers, and exports.
+### Security Controls
+- **Zero-Trust Backend Auth**: Selecting a role card on `/login` only pre-fills convenience demo emails in dev; actual role & permissions come exclusively from signed Bearer JWTs and SQLite user/role records.
+- **Document ACL Isolation**: Documents store `owner_id`, `access_level` (`public`, `internal`, `confidential`, `restricted`), and `allowed_roles`. Access checks are enforced across Search, Ask AI, GraphRAG, Previews, Downloads, Deletions, Collections, Saved Answers, History, Agent Activity logs, and Exports.
+- **Input & Secret Hygiene**: Magic-byte + extension checks, 25 MB upload caps, filename sanitization, salted `bcrypt` hashes, OTP brute-force limits, prompt-injection defense, and `.gitignore` exclusion of `.env` and `*.db`.
 
 ---
 
-## 8. Project Folder Structure
+## 9. Project Directory Structure
 
 ```text
 enterprise-knowledge-navigator/
@@ -153,47 +180,45 @@ enterprise-knowledge-navigator/
 │       └── ci.yml                          # GitHub Actions CI & conditional deploy hook
 ├── backend/
 │   └── app/
-│       ├── agents/                         # LangGraph validation & retrieval agents
-│       ├── api/v1/                         # Auth, Navigator, Workspace, ML & Health APIs
-│       ├── core/                           # Config, SQLite DB setup, logging, JWT/RBAC
-│       ├── models/                         # SQLAlchemy ORM schemas
-│       ├── schemas/                        # Pydantic request/response contracts
-│       └── services/                       # FAISS L2, Cross-Encoder, Gemini QA/VLM, GraphRAG
+│       ├── agents/                         # Document Validation & Retrieval/Answer LangGraph agents
+│       ├── api/v1/                         # FastAPI route handlers (auth, navigator, workspace, ml, health)
+│       ├── core/                           # Config settings, SQLite DB & migrations, logging, JWT/RBAC
+│       ├── models/                         # SQLAlchemy ORM models
+│       ├── schemas/                        # Pydantic request/response schemas
+│       └── services/                       # FAISS L2, Cross-Encoder, Gemini QA/VLM, GraphRAG, Eval
 ├── frontend/
 │   ├── index.html                          # Single-page UI layout
-│   ├── style.css                           # Light enterprise visual design system
+│   ├── style.css                           # Light theme design system & role cards
 │   └── app.js                              # Client router, views & D3.js Knowledge Graph
-├── tests/                                  # Pytest regression, security, RBAC & neural suites
+├── tests/                                  # 90 automated pytest tests across 13 suites
 ├── docs/
-│   ├── architecture/
-│   │   └── ARCHITECTURE_AND_RETRIEVAL.md   # Deep architecture & LangGraph specifications
-│   ├── diagrams/                           # Architecture, pipeline & workflow PNG diagrams
-│   ├── project-materials/                  # Final College Report (.docx), Presentation (.pptx) & Demo Guide (.docx)
-│   └── screenshots/                        # Verified UI captures across all 3 roles
+│   ├── ARCHITECTURE.md                     # Detailed system, agent & retrieval architecture
+│   ├── TECH_STACK.md                       # Verified component breakdown
+│   ├── SETUP_GUIDE.md                      # Installation, config & execution guide
+│   ├── diagrams/                           # Architectural & pipeline PNG diagrams
+│   └── screenshots/                        # Application UI captures across roles
 ├── data/
-│   └── sample_documents/                   # Northstar HR/IT Handbook (.pdf/.docx) & Demo Q&A Guide
-├── scripts/                                # Audit, verification, diagram & document utilities
-├── deploy/                                 # Reverse-proxy templates (nginx.conf, Caddyfile)
-├── .env.example                            # Template for environment variables
-├── .gitignore                              # Excludes .env secrets, SQLite DBs, logs & local caches
+│   ├── sample_documents/                   # Canonical Northstar PDF handbook & Demo Q&A guide
+│   └── ... (.gitkeep)                      # Runtime raw, processed, vector_store & graph_store dirs
+├── scripts/                                # Verification, CI audit, diagram & setup scripts
+├── deploy/                                 # Nginx & Caddy reverse-proxy configs
+├── .env.example                            # Safe environment variable template
+├── .gitignore
 ├── CHANGELOG.md
 ├── Dockerfile
 ├── LICENSE
 ├── docker-compose.yml
 ├── pytest.ini
+├── render.yaml
 ├── requirements.txt
-└── run.py                                  # Local Uvicorn server launcher
+└── run.py
 ```
 
 ---
 
-## 9. Installation & Environment Setup
+## 10. Installation & Environment Setup
 
-### Prerequisites
-- Python 3.11+
-- Node.js (optional, used only for `node --check frontend/app.js` syntax validation)
-
-### Install Dependencies
+### 1. Clone & Install
 ```bash
 git clone https://github.com/shweeta1015/enterprise-knowledge-navigator.git
 cd enterprise-knowledge-navigator
@@ -203,75 +228,94 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### Environment Configuration
-Copy `.env.example` to `.env` (never commit `.env` or API keys):
+### 2. Configure `.env`
+```bash
+cp .env.example .env
+```
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `SECRET_KEY` | JWT signing secret (min 32 chars in production) | Required |
+| `SECRET_KEY` | JWT signing secret (`>= 32` chars in production) | Required |
 | `ENVIRONMENT` | `development`, `test`, or `production` | `development` |
-| `ENABLE_DEMO_ACCOUNTS` | Seeds demo Admin/Worker/Analyst accounts in dev/test | `true` |
-| `EMBEDDING_MODEL` | Sentence Transformer model ID or local directory | `sentence-transformers/all-MiniLM-L6-v2` |
-| `RERANKER_MODEL` | Cross-Encoder model ID or local directory | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
-| `FAISS_METRIC` | Vector index distance metric | `L2` |
-| `LLM_PROVIDER` / `LLM_MODEL` | Cloud LLM provider & model for grounded QA | `gemini` / `gemini-2.5-flash` |
-| `GEMINI_API_KEY` | Optional Google AI Studio API key (enables Gemini QA & VLM inspection; without it, deterministic synthesis runs and image PDFs go to `MANUAL_REVIEW`) | `""` |
+| `ENABLE_DEMO_ACCOUNTS` | Seeds demo Admin/Worker/Analyst users in dev/test | `true` |
+| `EMBEDDING_MODEL` | Sentence Transformer model ID or local path | `sentence-transformers/all-MiniLM-L6-v2` |
+| `RERANKER_MODEL` | Cross-Encoder model ID or local path | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| `FAISS_METRIC` | FAISS vector distance metric | `L2` |
+| `LLM_PROVIDER` / `LLM_MODEL` | Gemini provider & active model | `gemini` / `gemini-flash-latest` |
+| `VLM_PROVIDER` / `VLM_MODEL` | Multimodal VLM provider & model | `gemini` / `gemini-flash-latest` |
+| `GEMINI_API_KEY` | Optional Google AI Studio key for Gemini QA & VLM inspection | `""` |
 
 ---
 
-## 10. Running the Application & Tests
+## 11. Running the Application & API Docs
 
-### Start Locally
+### Backend & Frontend Together (Recommended)
+FastAPI automatically mounts and serves the `frontend/` SPA, so starting the backend serves the complete application:
 ```bash
 python run.py
 ```
-- **Web Interface**: `http://127.0.0.1:8000/`
-- **Interactive API Docs**: `http://127.0.0.1:8000/docs`
+Or directly with Uvicorn:
+```bash
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+- **Frontend Web UI**: `http://127.0.0.1:8000/` (Login page: `http://127.0.0.1:8000/login`)
+- **Swagger UI (API Docs)**: `http://127.0.0.1:8000/docs`
+- **ReDoc**: `http://127.0.0.1:8000/redoc`
 - **Health Check**: `http://127.0.0.1:8000/api/v1/health`
 
-### Run via Docker Compose
+### Standalone Static Frontend (Optional Dev Preview)
+If serving `frontend/` separately on port `8080`, keep the FastAPI backend running on port `8000` (configured in `CORS_ORIGINS`):
+```bash
+python -m http.server 8080 --directory frontend
+```
+
+### Docker Compose
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-### Run Tests & Quality Checks
+---
+
+## 12. Running Tests & Quality Checks
+
 ```bash
-# Automated pytest regression & agent suite (90 tests)
+# Complete automated test suite (90 tests)
 python -m pytest tests -v --tb=short
 
-# End-to-end FastAPI integration & database integrity audit (29 checks)
+# End-to-end API, RBAC, search & database audit (29 checks)
 python scripts/comprehensive_final_audit.py
 
-# Frontend JavaScript syntax check
+# Frontend JavaScript syntax validation
 node --check frontend/app.js
 ```
 
 ---
 
-## 11. Sample Demonstration Guide
+## 13. Sample Demonstration Workflow
 
-Ready-to-use demonstration assets are stored in [data/sample_documents/](data/sample_documents/):
-- **Sample Policy Document**: [Northstar_Employee_Policy_Handbook.pdf](data/sample_documents/Northstar_Employee_Policy_Handbook.pdf) (also editable `.docx`)
-- **Evaluator Q&A Script**: [Demo_Questions_and_Expected_Answers.docx](data/sample_documents/Demo_Questions_and_Expected_Answers.docx)
+Canonical sample files are located in [data/sample_documents/](data/sample_documents/):
+- [Northstar_Employee_Policy_Handbook.pdf](data/sample_documents/Northstar_Employee_Policy_Handbook.pdf)
+- [Demo_Questions_and_Expected_Answers.docx](data/sample_documents/Demo_Questions_and_Expected_Answers.docx)
 
-**Demo Accounts** (enabled when `ENABLE_DEMO_ACCOUNTS=true`):
-- **Admin**: `admin@eknavigator.com` / `Admin@123456`
+**Demo Credentials** *(when `ENABLE_DEMO_ACCOUNTS=true`)*:
+- **Administrator**: `admin@eknavigator.com` / `Admin@123456`
 - **Knowledge Worker**: `worker@eknavigator.com` / `Worker@123456`
 - **Analyst**: `analyst@eknavigator.com` / `Analyst@123456`
 
-**Live Verification Flow**:
-1. Sign in as **Admin**, upload `Northstar_Employee_Policy_Handbook.pdf` via **Validate Document** → **Confirm Upload**.
-2. Query *"How many sick leave days are provided per year?"* → returns **10 paid sick leave days per calendar year** with `Northstar_Employee_Policy_Handbook.pdf` citation.
-3. Query *"What is the company's annual revenue?"* (absent from the handbook) → the agent triggers strict abstention rather than inventing figures.
+**Live Evaluation Steps**:
+1. Open `/login`, select a role card, and sign in.
+2. Upload `Northstar_Employee_Policy_Handbook.pdf` via **Validate Document** → **Confirm Upload**, and test rejecting a blank/empty file.
+3. Ask *"How many sick leave days are provided per year?"* → returns **10 paid sick leave days** with verified page citation.
+4. Ask *"What is the company's annual revenue?"* → returns safe abstention without fabrication.
 
 ---
 
-## 12. Application Screenshots
+## 14. Application Screenshots
 
-| Landing Portal | Administrator Dashboard |
+| Interactive Login Role Cards | Administrator Dashboard |
 | :---: | :---: |
-| ![Landing Page](docs/screenshots/01_landing_hero.png) | ![Admin Dashboard](docs/screenshots/admin_01_dashboard.png) |
+| ![Login Role Cards](docs/screenshots/02_login_portal.png) | ![Admin Dashboard](docs/screenshots/admin_01_dashboard.png) |
 
 | Neural Search & Reranking | Grounded AI Assistant & Citations |
 | :---: | :---: |
@@ -283,9 +327,16 @@ Ready-to-use demonstration assets are stored in [data/sample_documents/](data/sa
 
 ---
 
-## 13. Known Implementation Limitations
+## 15. Known Limitations & Future Improvements
 
-- **First-Run Model Download**: `sentence-transformers/all-MiniLM-L6-v2` (~90 MB) and `cross-encoder/ms-marco-MiniLM-L-6-v2` (~80 MB) require network access on first execution unless pre-cached locally or configured via local paths in `EMBEDDING_MODEL` / `RERANKER_MODEL`.
-- **CPU Inference Latency**: Cross-Encoder reranking typically runs in ~0.5–2.5 seconds on standard CPUs; candidate sets are bounded (`max(top_k * 4, 20)`) to keep response times responsive.
-- **Visual PDF Inspection without `GEMINI_API_KEY`**: Without a valid `GEMINI_API_KEY`, non-blank image-based PDFs are safely routed to `MANUAL_REVIEW` instead of bypassing validation.
-- **Single-Node Storage**: Default SQLite + local `faiss_l2.index` file persistence is designed for single-host academic/pilot deployments; multi-worker horizontal scaling would require migrating `DATABASE_URL` to PostgreSQL and deploying a shared vector index service.
+### Known Limitations
+- **First-Run Model Download**: `sentence-transformers/all-MiniLM-L6-v2` (~90 MB) and `cross-encoder/ms-marco-MiniLM-L-6-v2` (~80 MB) require internet access on first run unless pre-cached in the local HuggingFace cache or pointed to local directories via `EMBEDDING_MODEL` / `RERANKER_MODEL`.
+- **CPU Inference Latency**: Cross-Encoder reranking on CPU typically takes ~0.5–2.5 seconds depending on candidate count and hardware; candidate pools are bounded (`max(top_k * 4, 20)`) to keep latency responsive.
+- **Image PDFs without `GEMINI_API_KEY`**: Without a configured Google AI Studio key, non-blank image-based PDFs are safely sent to `MANUAL_REVIEW` rather than bypassed.
+- **Single-Host Storage**: Default SQLite and local `faiss_l2.index` file persistence targets single-node pilot/local deployments.
+
+### Future Improvements
+- PostgreSQL + pgvector or dedicated FAISS/Qdrant service for multi-worker horizontal scaling.
+- Document version history and diff comparison across policy revisions.
+- Streaming token responses over Server-Sent Events (SSE) in Ask AI.
+- Automated scheduled email/webhook alerts for audit anomalies and expiring manual reviews.

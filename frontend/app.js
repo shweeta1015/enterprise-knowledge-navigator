@@ -1460,9 +1460,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ? 'Cloud LLM (Gemini + GraphRAG)'
           : (data.synthesis_engine === 'gemini_llm_verified'
             ? 'Cloud LLM (Gemini)'
-            : (data.synthesis_engine === 'groq_llm_verified'
-              ? 'Cloud LLM (Groq Llama-3.3-70B)'
-              : (data.synthesis_engine === 'graphrag_extractive_verified' ? 'Graph Relational Extractive' : 'Local Deterministic Extractive')));
+            : (data.synthesis_engine === 'graphrag_extractive_verified' ? 'Graph Relational Extractive' : 'Local Deterministic Extractive'));
         if (data.verification_status === 'verified') {
           chatModeBadge.innerHTML = `<span style="color: #047857; font-weight: 600;">✓ Verified (${Math.round((data.claim_support_rate || 1.0) * 100)}% Grounded)</span> • ${escapeHtml(data.retrieval_mode)} <span style="font-size: 0.72rem; color: var(--text-muted); padding: 1px 6px; border: 1px solid var(--border-color); border-radius: 4px; margin-left: 4px;">${engineLabel}</span>`;
         } else if (data.verification_status === 'partially_verified') {
@@ -2338,7 +2336,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (docFormatFilter) docFormatFilter.addEventListener('change', loadDocumentsList);
 
   // ============================================================================
-  // 9. HYBRID SEARCH
+  // 9. NEURAL SEARCH & CROSS-ENCODER RERANKING
   // ============================================================================
 
   const searchInput = document.getElementById('searchInput');
