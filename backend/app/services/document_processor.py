@@ -90,34 +90,78 @@ class DocumentProcessingService:
     def _extract_docx(self, file_path: Path) -> List[Dict[str, Any]]:
         try:
             doc = docx.Document(file_path)
-            paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-            
-            # Extract from tables as well
-            for table in doc.tables:
-                for row in table.rows:
-                    row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
-                    if row_text:
-                        paragraphs.append(row_text)
+            paragraphs = []
 
-            full_text = "\n\n".join(paragraphs)
-            cleaned = self.clean_text(full_text)
-            if not cleaned:
+            for elem in doc.element.body:
+                if elem.tag.endswith('p'):
+                    p = docx.text.paragraph.Paragraph(elem, doc)
+                    cleaned_p = self.clean_text(p.text)
+                    if cleaned_p:
+                        paragraphs.append(cleaned_p)
+                elif elem.tag.endswith('tbl'):
+                    table = docx.table.Table(elem, doc)
+                    if not table.rows:
+                        continue
+
+                    # Deduplicate repeated adjacent cells
+                    header_cells = []
+                    for c in table.rows[0].cells:
+                        ct = c.text.strip()
+                        if ct and (not header_cells or header_cells[-1] != ct):
+                            header_cells.append(ct)
+
+                    is_multi = len(header_cells) >= 2 and len(table.rows) > 1
+
+                    for r_idx, row in enumerate(table.rows):
+                        if r_idx == 0 and is_multi:
+                            continue
+
+                        row_cells = []
+                        for c in row.cells:
+                            ct = c.text.strip()
+                            if ct and (not row_cells or row_cells[-1] != ct):
+                                row_cells.append(ct)
+
+                        if not row_cells:
+                            continue
+
+                        if is_multi and len(row_cells) == len(header_cells):
+                            parts = [f"{h}: {v}" if h else v for h, v in zip(header_cells, row_cells) if v]
+                            row_text = ". ".join(parts) + "."
+                        else:
+                            row_text = " — ".join(row_cells)
+
+                        cleaned_row = self.clean_text(row_text)
+                        if cleaned_row:
+                            paragraphs.append(cleaned_row)
+
+            if not paragraphs:
                 raise ValueError("DOCX document contains no extractable text.")
-            
-            # Estimate pages assuming ~400 words per page
-            words = cleaned.split()
+
             page_size_words = 400
-            total_pages = max(1, (len(words) + page_size_words - 1) // page_size_words)
-            
             pages = []
-            for p_idx in range(total_pages):
-                start = p_idx * page_size_words
-                end = start + page_size_words
-                page_content = " ".join(words[start:end])
+            curr_paras = []
+            curr_words = 0
+
+            for p in paragraphs:
+                w_count = len(p.split())
+                if curr_words + w_count > page_size_words and curr_paras:
+                    pages.append({
+                        "page_number": len(pages) + 1,
+                        "text": "\n\n".join(curr_paras)
+                    })
+                    curr_paras = [p]
+                    curr_words = w_count
+                else:
+                    curr_paras.append(p)
+                    curr_words += w_count
+
+            if curr_paras:
                 pages.append({
-                    "page_number": p_idx + 1,
-                    "text": page_content
+                    "page_number": len(pages) + 1,
+                    "text": "\n\n".join(curr_paras)
                 })
+
             return pages
         except Exception as e:
             logger.error(f"Failed to extract DOCX text from {file_path.name}: {e}")
@@ -139,18 +183,35 @@ class DocumentProcessingService:
             if not cleaned:
                 raise ValueError("TXT file is empty.")
 
-            # Chunk into simulated pages of 400 words
-            words = cleaned.split()
+            # Group paragraphs into simulated pages of ~400 words while preserving newlines
+            raw_paras = [p.strip() for p in cleaned.split("\n\n") if p.strip()]
+            if not raw_paras:
+                raw_paras = [p.strip() for p in cleaned.split("\n") if p.strip()]
+
             page_size_words = 400
-            total_pages = max(1, (len(words) + page_size_words - 1) // page_size_words)
             pages = []
-            for p_idx in range(total_pages):
-                start = p_idx * page_size_words
-                end = start + page_size_words
+            curr_paras = []
+            curr_words = 0
+
+            for p in raw_paras:
+                w_count = len(p.split())
+                if curr_words + w_count > page_size_words and curr_paras:
+                    pages.append({
+                        "page_number": len(pages) + 1,
+                        "text": "\n\n".join(curr_paras)
+                    })
+                    curr_paras = [p]
+                    curr_words = w_count
+                else:
+                    curr_paras.append(p)
+                    curr_words += w_count
+
+            if curr_paras:
                 pages.append({
-                    "page_number": p_idx + 1,
-                    "text": " ".join(words[start:end])
+                    "page_number": len(pages) + 1,
+                    "text": "\n\n".join(curr_paras)
                 })
+
             return pages
         except Exception as e:
             logger.error(f"Failed to extract TXT text from {file_path.name}: {e}")
@@ -188,24 +249,35 @@ class DocumentProcessingService:
                 })
                 global_chunk_idx += 1
             else:
-                step = chunk_size - chunk_overlap
-                if step <= 0:
-                    step = chunk_size // 2
+                paras = [p.strip() for p in page_text.split("\n\n") if p.strip()]
+                curr_chunk_paras = []
+                curr_chunk_words = 0
+                for p in paras:
+                    p_w = len(p.split())
+                    if curr_chunk_words + p_w > chunk_size and curr_chunk_paras:
+                        chunk_content = "\n\n".join(curr_chunk_paras)
+                        chunks.append({
+                            "chunk_index": global_chunk_idx,
+                            "page_number": page_num,
+                            "content": chunk_content,
+                            "token_count": curr_chunk_words
+                        })
+                        global_chunk_idx += 1
+                        curr_chunk_paras = [p]
+                        curr_chunk_words = p_w
+                    else:
+                        curr_chunk_paras.append(p)
+                        curr_chunk_words += p_w
 
-                for i in range(0, len(words), step):
-                    chunk_words = words[i:i + chunk_size]
-                    if not chunk_words:
-                        continue
-                    chunk_text = " ".join(chunk_words)
+                if curr_chunk_paras:
+                    chunk_content = "\n\n".join(curr_chunk_paras)
                     chunks.append({
                         "chunk_index": global_chunk_idx,
                         "page_number": page_num,
-                        "content": chunk_text,
-                        "token_count": len(chunk_words)
+                        "content": chunk_content,
+                        "token_count": curr_chunk_words
                     })
                     global_chunk_idx += 1
-                    if i + chunk_size >= len(words):
-                        break
 
         return chunks
 

@@ -17,7 +17,7 @@ from backend.app.core.database import get_db
 from backend.app.core.logging import logger
 from backend.app.core.security import verify_password, get_password_hash
 from backend.app.models.user import UserRecord
-from backend.app.models.document import DocumentRecord, EvaluationRunRecord, SystemLogRecord
+from backend.app.models.document import DocumentRecord, ScenarioEvalRunRecord, SystemLogRecord
 from backend.app.models.workspace_extras import (
     CollectionRecord, DocumentCollectionRecord, SavedAnswerRecord,
     SearchHistoryRecord, NotificationRecord, UserPreferenceRecord
@@ -29,7 +29,8 @@ from backend.app.schemas.workspace_extras import (
     ProfileUpdateRequest, PasswordChangeRequest, UserPreferenceUpdate,
     UserPreferenceResponse, UserProfileFullResponse
 )
-from backend.app.api.v1.auth import get_current_user
+from backend.app.api.v1.auth import get_current_user, get_optional_current_user, check_document_access
+from backend.app.api.v1.navigator import get_allowed_document_ids
 
 router = APIRouter()
 
@@ -62,12 +63,16 @@ def create_system_notification(
 # ============================================================================
 
 @router.get("/collections", response_model=List[CollectionItem], summary="List Document Collections")
-def list_collections(db: Session = Depends(get_db)):
-    """Returns all document collections with item counts and document IDs."""
+def list_collections(
+    current_user: Optional[UserRecord] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Returns document collections with authorized document counts and document IDs."""
+    allowed_ids = get_allowed_document_ids(db, current_user, include_unindexed=True)
     collections = db.query(CollectionRecord).order_by(CollectionRecord.created_at.desc()).all()
     results = []
     for col in collections:
-        doc_ids = [m.document_id for m in col.document_mappings]
+        doc_ids = [m.document_id for m in col.document_mappings if m.document_id in allowed_ids]
         results.append(CollectionItem(
             id=col.id,
             name=col.name,
@@ -168,9 +173,9 @@ def assign_documents_to_collection(
 
     added_count = 0
     for doc_id in payload.document_ids:
-        # Check doc exists
+        # Check doc exists and user has permission to access it
         doc = db.query(DocumentRecord).filter(DocumentRecord.id == doc_id).first()
-        if not doc:
+        if not doc or not check_document_access(doc, current_user, operation="view"):
             continue
         exists = db.query(DocumentCollectionRecord).filter(
             DocumentCollectionRecord.collection_id == collection_id,
@@ -216,14 +221,23 @@ def list_saved_answers(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Retrieves all bookmarked AI responses with citations and user notes."""
-    records = db.query(SavedAnswerRecord).order_by(SavedAnswerRecord.created_at.desc()).all()
+    """Retrieves bookmarked AI responses scoped by user identity and active document permissions."""
+    allowed_ids = get_allowed_document_ids(db, current_user, include_unindexed=True)
+    q = db.query(SavedAnswerRecord)
+    if current_user.role != "admin":
+        q = q.filter(SavedAnswerRecord.user_id == current_user.id)
+    records = q.order_by(SavedAnswerRecord.created_at.desc()).all()
     results = []
     for r in records:
         try:
             cits = json.loads(r.citations_json) if r.citations_json else []
         except Exception:
             cits = []
+        # Ensure citations pointing to newly restricted documents are not leaked
+        if current_user.role != "admin" and cits:
+            referenced_ids = {c.get("document_id") for c in cits if isinstance(c, dict) and c.get("document_id")}
+            if referenced_ids and not referenced_ids.issubset(allowed_ids):
+                continue
         try:
             ents = json.loads(r.entities_json) if r.entities_json else []
         except Exception:
@@ -288,10 +302,12 @@ def delete_saved_answer(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Removes a saved answer bookmark."""
+    """Removes a saved answer bookmark (owner or Admin only)."""
     rec = db.query(SavedAnswerRecord).filter(SavedAnswerRecord.id == answer_id).first()
     if not rec:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved answer not found.")
+    if current_user.role != "admin" and rec.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     db.delete(rec)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -304,10 +320,12 @@ def update_saved_answer_note(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Updates user personal note/annotation on a saved answer."""
+    """Updates user personal note/annotation on a saved answer (owner or Admin only)."""
     rec = db.query(SavedAnswerRecord).filter(SavedAnswerRecord.id == answer_id).first()
     if not rec:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved answer not found.")
+    if current_user.role != "admin" and rec.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     rec.user_notes = payload.user_notes.strip()
     db.commit()
     db.refresh(rec)
@@ -345,10 +363,11 @@ def get_search_history(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Returns recent queries and search telemetry for the current user or platform."""
-    records = db.query(SearchHistoryRecord).order_by(
-        SearchHistoryRecord.created_at.desc()
-    ).limit(limit).all()
+    """Returns recent queries and search telemetry scoped by user permissions."""
+    q = db.query(SearchHistoryRecord)
+    if current_user.role != "admin":
+        q = q.filter(SearchHistoryRecord.user_id == current_user.id)
+    records = q.order_by(SearchHistoryRecord.created_at.desc()).limit(limit).all()
 
     return [
         SearchHistoryItem(
@@ -367,8 +386,11 @@ def clear_search_history(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Clears search history records."""
-    db.query(SearchHistoryRecord).delete()
+    """Clears search history records for current user (or all for Admin)."""
+    if current_user.role == "admin":
+        db.query(SearchHistoryRecord).delete()
+    else:
+        db.query(SearchHistoryRecord).filter(SearchHistoryRecord.user_id == current_user.id).delete()
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -588,14 +610,15 @@ def update_preferences(
 # 6. REPORTS & DATA EXPORT CENTER
 # ============================================================================
 
-@router.get("/reports/export/documents", summary="Export Documents Inventory (CSV/JSON)")
+@router.get("/reports/export/documents", summary="Export Authorized Documents Inventory (CSV/JSON)")
 def export_documents(
     format: str = Query("csv", pattern="^(csv|json)$"),
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Exports indexed document repository inventory as CSV or JSON."""
-    docs = db.query(DocumentRecord).order_by(DocumentRecord.created_at.desc()).all()
+    """Exports authorized indexed document repository inventory as CSV or JSON."""
+    all_docs = db.query(DocumentRecord).order_by(DocumentRecord.created_at.desc()).all()
+    docs = [d for d in all_docs if check_document_access(d, current_user, operation="view")]
 
     if format == "json":
         data = [
@@ -604,6 +627,8 @@ def export_documents(
                 "filename": d.filename,
                 "file_type": d.file_type,
                 "file_size_bytes": d.file_size_bytes,
+                "access_level": d.access_level,
+                "validation_status": getattr(d, "validation_status", "accepted"),
                 "status": d.status,
                 "page_count": d.page_count,
                 "chunk_count": d.chunk_count,
@@ -617,13 +642,15 @@ def export_documents(
     # CSV Format
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["ID", "Filename", "File Type", "Size (Bytes)", "Status", "Pages", "Chunks", "Entities", "SHA-256 Hash", "Created At"])
+    writer.writerow(["ID", "Filename", "File Type", "Size (Bytes)", "Access Level", "Validation Status", "Status", "Pages", "Chunks", "Entities", "SHA-256 Hash", "Created At"])
     for d in docs:
         writer.writerow([
             d.id,
             d.filename,
             d.file_type,
             d.file_size_bytes,
+            d.access_level,
+            getattr(d, "validation_status", "accepted"),
             d.status,
             d.page_count,
             d.chunk_count,
@@ -639,51 +666,49 @@ def export_documents(
     )
 
 
-@router.get("/reports/export/evaluations", summary="Export Evaluation Runs History (CSV/JSON)")
+@router.get("/reports/export/evaluations", summary="Export Scenario-Based Evaluation History (CSV/JSON)")
 def export_evaluations(
     format: str = Query("csv", pattern="^(csv|json)$"),
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Exports quantitative evaluation benchmarks as CSV or JSON."""
-    runs = db.query(EvaluationRunRecord).order_by(EvaluationRunRecord.run_timestamp.desc()).all()
+    """Exports scenario-based evaluation results as CSV or JSON."""
+    runs = db.query(ScenarioEvalRunRecord).order_by(ScenarioEvalRunRecord.run_timestamp.desc()).all()
 
     if format == "json":
         return [
             {
                 "id": r.id,
                 "run_timestamp": r.run_timestamp.isoformat() if r.run_timestamp else None,
-                "query_count": r.query_count,
-                "precision_at_k": r.precision_at_k,
-                "recall_at_k": r.recall_at_k,
-                "mrr_score": r.mrr_score,
-                "groundedness_score": r.groundedness_score,
+                "total_cases": r.total_cases,
+                "passed_cases": r.passed_cases,
+                "failed_cases": r.failed_cases,
+                "pass_rate": r.pass_rate,
                 "average_latency_ms": r.average_latency_ms,
-                "summary_notes": r.summary_notes
+                "executed_by": r.executed_by
             } for r in runs
         ]
 
     # CSV Format
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Run ID", "Timestamp", "Queries", "Precision@K", "Recall@K", "MRR", "Groundedness", "Latency (ms)", "Notes"])
+    writer.writerow(["Run ID", "Timestamp", "Total Scenarios", "Passed", "Failed", "Pass Rate", "Avg Latency (ms)", "Executed By"])
     for r in runs:
         writer.writerow([
             r.id,
             r.run_timestamp.isoformat() if r.run_timestamp else "",
-            r.query_count,
-            round(r.precision_at_k, 4),
-            round(r.recall_at_k, 4),
-            round(r.mrr_score, 4),
-            round(r.groundedness_score, 4),
+            r.total_cases,
+            r.passed_cases,
+            r.failed_cases,
+            round(r.pass_rate, 4),
             round(r.average_latency_ms, 2),
-            r.summary_notes or ""
+            r.executed_by or "System"
         ])
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=evaluation_history.csv"}
+        headers={"Content-Disposition": "attachment; filename=scenario_evaluation_history.csv"}
     )
 
 
@@ -693,7 +718,9 @@ def export_audit_logs(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Exports system telemetry audit logs as CSV or JSON."""
+    """Exports system telemetry audit logs as CSV or JSON (restricted to Admin/authorized roles)."""
+    if current_user.role not in ("admin", "analyst"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: Authorized role required.")
     logs = db.query(SystemLogRecord).order_by(SystemLogRecord.id.desc()).limit(500).all()
 
     if format == "json":

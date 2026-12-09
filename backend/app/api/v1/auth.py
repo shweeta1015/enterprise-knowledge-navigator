@@ -145,7 +145,7 @@ def check_document_access(document: Any, user: Optional[UserRecord], operation: 
     allowed = getattr(document, "allowed_roles", None)
     if allowed:
         role_list = [r.strip().lower() for r in allowed.split(",") if r.strip()]
-        if user.role.lower() in role_list:
+        if user.role and user.role.lower() in role_list:
             return True
 
     return False
@@ -203,8 +203,8 @@ PLATFORM_CAPABILITIES = [
     },
     {
         "id": "evaluation",
-        "name": "Quality Evaluation Benchmarks",
-        "description": "Execute Precision@K, Recall@K, and MRR benchmark runs",
+        "name": "Scenario-Based Quality Evaluation",
+        "description": "Execute practical scenario-based retrieval, citation, abstention, and RBAC evaluation suites",
         "category": "Analytics & Intelligence"
     },
     {
@@ -413,7 +413,7 @@ def list_all_users(
     admin: UserRecord = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    """Returns the complete list of registered users in the organization."""
+    """Returns the complete list of registered users in the organization (Admin only)."""
     users = db.query(UserRecord).order_by(UserRecord.created_at.desc()).all()
     return [build_user_response(u, db) for u in users]
 
@@ -1112,12 +1112,12 @@ def get_admin_system_health(
     db: Session = Depends(get_db)
 ):
     """Provides genuine operational health metrics for the enterprise console without exposing raw developer docs."""
-    from backend.app.models.document import DocumentRecord, DocumentChunkRecord, GraphEntityRecord, GraphRelationRecord
+    from backend.app.models.document import DocumentRecord, ChunkRecord, EntityRecord, RelationRecord
     
     doc_count = db.query(DocumentRecord).count()
-    chunk_count = db.query(DocumentChunkRecord).count()
-    entity_count = db.query(GraphEntityRecord).count()
-    relation_count = db.query(GraphRelationRecord).count()
+    chunk_count = db.query(ChunkRecord).count()
+    entity_count = db.query(EntityRecord).count()
+    relation_count = db.query(RelationRecord).count()
     user_count = db.query(UserRecord).count()
 
     return {

@@ -1,574 +1,235 @@
 # Enterprise Knowledge Navigator
-Enterprise Semantic Retrieval, GraphRAG & Institutional Intelligence Platform
+**LangGraph-Orchestrated Semantic Retrieval, Multi-Agent Document Validation, GraphRAG & Institutional Intelligence Platform**
 
-An enterprise document search and knowledge discovery platform that helps users find information in organizational documents, ask questions in natural language, explore knowledge relationships, and verify answers through source citations.
+Enterprise Knowledge Navigator is an agent-based organizational knowledge management platform built with **FastAPI**, **LangGraph**, **Vision-Language Models (VLM)**, **Hybrid Search (BM25 + Dense Vectors + RRF)**, **SQLite**, and an interactive **D3.js Knowledge Graph**.
+
+---
 
 ## Table of Contents
 
-- [Project Overview](#1-project-overview)
-- [Problem Statement](#2-problem-statement)
-- [Objectives](#3-project-objectives)
-- [Who Can Use This Project?](#4-who-can-use-this-project)
-- [Key Features](#5-key-features)
-- [User Roles](#6-user-roles)
-- [Technology Stack](#7-technology-stack)
-- [Machine Learning and Retrieval Techniques](#8-machine-learning-and-retrieval-techniques)
-- [How the System Works](#9-how-the-system-works)
-- [System Architecture](#10-system-architecture)
-- [Project Structure](#11-project-structure)
-- [Installation and Setup](#12-installation-and-setup)
-- [How to Use the Application](#13-how-to-use-the-application)
-- [Example Use Case](#14-example-use-case)
-- [Security and Access Control](#15-security-and-access-control)
-- [Testing and Evaluation](#16-testing-and-evaluation)
-- [Limitations](#17-limitations)
-- [Future Enhancements](#18-future-enhancements)
-- [Conclusion](#19-conclusion)
+- [1. Overview & Upgraded Architecture](#1-overview--upgraded-architecture)
+- [2. LangGraph Agentic Workflows](#2-langgraph-agentic-workflows)
+- [3. Agent 1 – Document Validation Agent & VLM Inspection](#3-agent-1--document-validation-agent--vlm-inspection)
+- [4. Agent 2 – Retrieval and Answer Agent & Evidence Verification](#4-agent-2--retrieval-and-answer-agent--evidence-verification)
+- [5. Search, Knowledge Graph & GraphRAG](#5-search-knowledge-graph--graphrag)
+- [6. Role-Based Access Control (RBAC)](#6-role-based-access-control-rbac)
+- [7. Scenario-Based Evaluation](#7-scenario-based-evaluation)
+- [8. Database Schema & Safe Migrations](#8-database-schema--safe-migrations)
+- [9. Environment Variables & API Key Configuration](#9-environment-variables--api-key-configuration)
+- [10. Installation, Running & Testing](#10-installation-running--testing)
+- [11. Known Limitations](#11-known-limitations)
 
 ---
 
-## 1. Project Overview
+## 1. Overview & Upgraded Architecture
 
-Organizations maintain important information in documents such as security policies, technical manuals, operational guidelines, and reports. Finding specific information across multiple documents can be time-consuming.
+The platform coordinates document validation, visual PDF understanding, permission-aware retrieval, evidence verification, and grounded Q&A through two **LangGraph (`StateGraph`)** workflows:
 
-Enterprise Knowledge Navigator provides a centralized way to upload supported documents, search their contents, ask questions, and view evidence from the indexed documentation.
-
-The application combines document processing, information retrieval, evidence-based question answering, knowledge graph functionality, and role-based access control.
-
-It provides three user roles:
-- Administrator
-- Knowledge Worker
-- Analyst
-
-Each role has access to features appropriate to its permissions.
-
----
-
-## 2. Problem Statement
-
-Organizations often store knowledge across multiple documents and file formats. Employees may need to open several files and search manually to find a particular policy or answer.
-
-Traditional keyword searches can miss relevant information when users phrase their questions differently from the original document. Answers generated without supporting evidence may also be difficult to verify.
-
-The project addresses these problems by providing document indexing, multiple retrieval techniques, natural-language questions, source citations, and knowledge relationship exploration.
-
-### Example of the Problem
-
-Suppose an organization stores its security policies in several documents.
-
-An employee wants to know:
-> "What encryption standard must be used for enterprise data at rest?"
-
-Without this application, the employee may need to open multiple files and search through them manually.
-
-With Enterprise Knowledge Navigator, the employee can upload or search indexed documents, ask the question, and inspect the retrieved answer and its source citations.
-
-This makes it easier to locate information and verify where the answer came from.
-
----
-
-## 3. Project Objectives
-
-- Simplify access to organizational knowledge.
-- Support uploading and processing supported document formats.
-- Extract text and divide it into smaller passages for retrieval.
-- Retrieve relevant information from indexed documents.
-- Support natural-language questions about document content.
-- Display source document names and page references where available.
-- Reduce unsupported answers by using retrieved evidence.
-- Explore relationships between extracted entities through knowledge graph functionality.
-- Provide role-based access to application features.
-- Evaluate retrieval quality using supported metrics.
-- Allow users to save, revisit, or export information where those features are available.
-
----
-
-## 4. Who Can Use This Project?
-
-The application is intended for organizations and teams that need to search and manage information stored in documents.
-
-Examples include:
-- **Educational institutions**: Find information in guidelines, manuals, and administrative documents.
-- **IT teams**: Search technical documentation and security policies.
-- **Business organizations**: Locate operational procedures and internal guidelines.
-- **Knowledge management teams**: Organize and explore information from multiple documents.
-- **Analysts**: Examine search results, knowledge relationships, and retrieval evaluation results.
-
-Actual suitability depends on the organization's security requirements, deployment configuration, and the features enabled in the application.
-
----
-
-## 5. Key Features
-
-### 5.1 Document Management
-- Upload supported PDF, DOCX, and TXT files.
-- Extract readable text from uploaded documents.
-- Split extracted text into smaller chunks for retrieval.
-- Index processed content for searching.
-- Detect duplicate content using hashing where implemented.
-- View document information, processing status, and available actions.
-- Preview or download documents where supported.
-- Investigate processing errors and retry processing where available.
-
-### 5.2 Search and Retrieval
-- Search indexed documents using queries.
-- Retrieve relevant document passages.
-- Support keyword-based and text-similarity retrieval.
-- Combine rankings through Reciprocal Rank Fusion (RRF) in the hybrid retrieval pipeline.
-- Display relevant results to help users locate information.
-
-### 5.3 Grounded Question Answering
-- Ask questions using natural language.
-- Retrieve supporting passages from indexed documentation.
-- Present answers based on available document evidence.
-- Display source document names and page references where available.
-- Allow users to inspect citations and verify information.
-- Support abstention when the implemented retrieval and answering logic determines that sufficient evidence is unavailable.
-
-### 5.4 Knowledge Graph and GraphRAG
-- Extract supported entities from document text.
-- Identify relationships using the implemented extraction logic.
-- Represent extracted entities and relationships as a knowledge graph.
-- Explore connections between related information.
-- Use graph-based context expansion where supported by the active answering pipeline.
-
-Graph-based retrieval can help connect related information, but its effectiveness depends on the quality of the extracted entities, relationships, and source documents.
-
-### 5.5 User and Access Management
-- Support Administrator, Knowledge Worker, and Analyst roles.
-- Restrict features according to role permissions.
-- Provide administrative user-management functionality where authorized.
-- Support authentication and configured password-recovery functionality.
-
-### 5.6 Evaluation and Export
-- Evaluate retrieval quality using supported metrics.
-- Inspect available evaluation results.
-- Export supported information through the application's export features.
-- Use evaluation results to identify areas for improvement.
-
-### 5.7 Additional Workspace Features
-Depending on the enabled implementation and user permissions, the application may also provide:
-- Saved answers
-- Collections and bookmarks
-- Search history
-- Notifications
-- Audit logs
-- Profile settings
-- System-health information
-
----
-
-## 6. User Roles
-
-### 6.1 Administrator
-The Administrator manages users and authorized system-level functions.
-
-Main responsibilities:
-- View and manage user accounts.
-- Activate or deactivate accounts where permitted.
-- Manage custom roles and permissions where supported.
-- Inspect available audit logs.
-- Review system-health and technical information.
-- Access administrative functions according to permissions.
-
-### 6.2 Knowledge Worker
-The Knowledge Worker uses organizational documents to find information and answer everyday questions.
-
-Main responsibilities:
-- Upload supported documents.
-- Search indexed documentation.
-- Ask questions in natural language.
-- Read answers and source citations.
-- Preview available document content.
-- Save useful answers and use other permitted workspace features.
-
-### 6.3 Analyst
-The Analyst investigates information and evaluates retrieval performance.
-
-Main responsibilities:
-- Search the document repository.
-- Ask questions and inspect supporting evidence.
-- Explore the knowledge graph.
-- Run available evaluation tools.
-- Review retrieval metrics.
-- Export supported results.
-
-The exact capabilities of each role are controlled by the permissions implemented in the application.
-
----
-
-## 7. Technology Stack
-
-The following technologies are part of the project's described architecture. Their exact use and configuration should be confirmed against the current source code.
-
-| Technology | Purpose |
-| :--- | :--- |
-| **Python** | Backend logic and document processing |
-| **FastAPI / Starlette** | Web backend and API services |
-| **Uvicorn** | Runs the backend application |
-| **Pydantic** | Validates application data |
-| **SQLAlchemy** | Database interaction |
-| **SQLite** | Relational data storage |
-| **HTML5** | Web page structure |
-| **CSS3** | Styling and layout |
-| **JavaScript** | Frontend interactions |
-| **scikit-learn** | TF-IDF and cosine-similarity functionality |
-| **BM25** | Keyword-based retrieval and ranking |
-| **Reciprocal Rank Fusion (RRF)** | Combines rankings from multiple retrieval methods |
-| **pypdf / PyPDF2** | PDF text extraction |
-| **python-docx** | DOCX document processing |
-| **D3.js** | Knowledge graph visualization |
-| **JWT and password hashing** | Authentication and password protection, as configured |
-
-Optional language-model services and external API integrations depend on the environment configuration. They should not be assumed to be enabled unless they are configured and working.
-
----
-
-## 8. Machine Learning and Retrieval Techniques
-
-### 8.1 TF-IDF
-TF-IDF stands for Term Frequency–Inverse Document Frequency.
-
-It assigns numerical importance to words based on their frequency in a document and how common they are across the document collection.
-
-**Purpose:** Help represent document passages and search queries numerically for text retrieval.
-
-### 8.2 Cosine Similarity
-Cosine similarity measures the similarity between numerical text vectors.
-
-**Purpose:** Compare a query with document passages and help retrieve passages with similar word-weight patterns.
-
-TF-IDF and cosine similarity are traditional information-retrieval techniques. They do not, by themselves, understand language in the same way as a modern language model.
-
-### 8.3 BM25
-BM25 is a ranking technique that estimates how relevant a document is to a search query. It considers factors such as query-term frequency and document length.
-
-**Purpose:** Retrieve and rank passages that contain useful query terms.
-
-### 8.4 Reciprocal Rank Fusion
-Reciprocal Rank Fusion combines ranked results from different retrieval methods.
-
-**Purpose:** Produce a combined ranking that can benefit from multiple search approaches.
-
-### 8.5 Entity and Relationship Extraction
-The described implementation uses rule-based logic to identify supported entities and relationships.
-
-**Purpose:** Build a structured representation of connections found in the document collection.
-
-### 8.6 Knowledge Graph and GraphRAG
-A knowledge graph represents entities and their relationships. Graph-based context expansion can use these relationships to retrieve additional context for a question.
-
-**Purpose:** Help users explore connections between related information and support question answering when graph context is enabled.
-
-The knowledge graph does not automatically guarantee that a relationship is correct. Extracted information should be checked against its source documents.
-
----
-
-## 9. How the System Works
-
-The main application workflow is:
-1. **Upload**: An authorized user uploads a supported document.
-2. **Text extraction**: The application extracts readable text from the document.
-3. **Chunking**: The extracted text is divided into smaller passages.
-4. **Indexing**: The application prepares the passages for retrieval.
-5. **Question or search**: The user enters a query or asks a natural-language question.
-6. **Retrieval**: The system finds relevant passages using the available retrieval techniques.
-7. **Context preparation**: Retrieved evidence and graph-related context, where enabled, are prepared for answering.
-8. **Answering**: The application produces a response using its configured answering logic.
-9. **Citation display**: Available source documents and page references are shown to help the user verify the response.
-10. **Evaluation**: Available evaluation tools can measure retrieval performance.
-
-The exact processing path depends on the selected search mode and configured application features.
-
----
-
-## 10. System Architecture
-
-The following diagram illustrates the main conceptual components of the project.
+1. **Document Validation Agent (`backend/app/agents/document_validation_agent.py`)**: Inspects every uploaded PDF, DOCX, and TXT file *before* it enters the repository, vector store, or Knowledge Graph.
+2. **Retrieval & Answer Agent (`backend/app/agents/retrieval_answer_agent.py`)**: Coordinates query understanding, RBAC authorization, Hybrid RRF + GraphRAG retrieval tools, grounded answer synthesis, and a **5-point Evidence Verification gate**.
 
 ```
-       USER
-        |
-        v
-FRONTEND INTERFACE
-        |
-        v
-   BACKEND API
-        |
-  +-----+-----+
-  |           |
-  v           v
- USER    DOCUMENT UPLOAD
- AUTH         |
-  |           v
-  v     TEXT EXTRACTION
- ROLE         |
-PERMS         v
-           CHUNKING
-              |
-              v
-           INDEXING
-              |
-              v
-          SEARCH AND
-          RETRIEVAL
-              |
-        +-----+-----+
-        |           |
-        v           v
-     RELEVANT   KNOWLEDGE
-       TEXT       GRAPH
-        |           |
-        +-----+-----+
-              |
-              v
-          ANSWERING
-            LOGIC
-              |
-              v
-          ANSWER AND
-          CITATIONS
+                   +-----------------------------------+
+                   |     Web UI / FastAPI Endpoints    |
+                   +-----------------+-----------------+
+                                     |
+          +--------------------------+--------------------------+
+          v                                                     v
++-----------------------------------+       +-----------------------------------+
+|  Agent 1: Document Validation     |       |  Agent 2: Retrieval & Answer      |
+|  (LangGraph StateGraph)           |       |  (LangGraph StateGraph)           |
+|  - Magic-byte & Format Inspection |       |  - Intent & Injection Guard       |
+|  - SHA-256 & Near-Duplicate Check |       |  - RBAC Document Access Guard     |
+|  - Native PDF / DOCX / TXT Parse  |       |  - Hybrid Search + GraphRAG Tools |
+|  - VLM Visual PDF Inspection      |       |  - Grounded Synthesis             |
+|  - Quality & Blank-Page Analysis  |       |  - 5-Point Evidence Verification  |
+|  - Decision: ACCEPT/REJECT/REVIEW |       |  - Safe Abstention Branching      |
++-----------------+-----------------+       +-----------------+-----------------+
+                  |                                             |
+                  +----------------------+----------------------+
+                                         v
+            +---------------------------------------------------------+
+            |  SQLite Database + Persistent Vector Store + Graph JSON |
+            |  - documents / document_chunks / graph_entities         |
+            |  - pending_validation_uploads / agent_execution_logs    |
+            |  - scenario_evaluation_runs / users / roles / audit     |
+            +---------------------------------------------------------+
 ```
-
-This is a conceptual overview, not a claim that each component runs as an independent service.
 
 ---
 
-## 11. Project Structure
+## 2. LangGraph Agentic Workflows
 
-The repository contains application code, frontend resources, supporting data, documentation, tests, and configuration.
-
-The main directories described in the project include:
-
-```
-enterprise-knowledge-navigator/
-|
-|-- .github/
-|   `-- workflows/      # Automated checks and deployment workflows
-|
-|-- backend/
-|   `-- app/            # Backend application modules
-|
-|-- data/               # Application data and supporting resources
-|
-|-- deploy/             # Deployment-related files
-|
-|-- docs/               # Project documentation
-|
-|-- frontend/           # Frontend resources
-|
-|-- scripts/            # Supporting scripts
-|
-`-- README.md           # Project documentation
-```
-
-This is an illustrative overview. Refer to the current repository for the complete directory structure.
-
-Do not commit secret files, private documents, local credentials, or databases containing confidential user information.
+Both agents use **LangGraph `StateGraph`** with strongly typed shared states (`TypedDict`), deterministic conditional edges, retry/fallback routing, execution timeouts, and persistent telemetry recorded into `agent_execution_logs` (visible in the **Agent Activity** console view).
 
 ---
 
-## 12. Installation and Setup
+## 3. Agent 1 – Document Validation Agent & VLM Inspection
 
-### Prerequisites
-Install the following before running the project:
-- Python 3.11 or another version supported by the project.
-- Git, if cloning the repository.
-- A terminal such as Command Prompt or PowerShell on Windows.
+Every uploaded document goes through a two-stage UI flow (**Select File → Validate Document → Confirm Upload & Index**) backed by `/api/v1/navigator/documents/validate` and `/api/v1/navigator/documents/confirm-upload` (and enforced automatically on `/api/v1/navigator/documents/upload` as well).
 
-### Step 1: Clone the repository
-```bash
-git clone https://github.com/shweeta1015/enterprise-knowledge-navigator.git
+### Validation Checks
+1. **File Format & Magic-Byte Integrity**: Verifies extension (`.pdf`, `.docx`, `.txt`), 25 MB limit, non-zero byte size, `%PDF-` signature, OOXML ZIP `word/document.xml` integrity, and rejects binary payloads masquerading as `.txt`.
+2. **Duplicate Detection**: Exact SHA-256 hash rejection + near-duplicate Jaccard content overlap warning (`MANUAL_REVIEW`).
+3. **Blank Document Detection**: Rejects 0-byte files, whitespace-only text, empty DOCX containers, and visually blank PDF pages.
+4. **Vision-Language Model (VLM) Understanding (No Legacy OCR)**:
+   - Uses **`pypdfium2`** + **`Pillow`** to inspect rendered PDF pages without Tesseract/traditional OCR.
+   - Visually blank pages are deterministically **REJECTED**.
+   - Image-based pages containing charts, tables, diagrams, or scanned content invoke **Google Gemini multimodal VLM** (`gemini-2.5-flash` via `google-genai`) when `GEMINI_API_KEY` is configured.
+   - If `GEMINI_API_KEY` is missing or the VLM call times out/fails, the system **never fakes success** and safely routes the file to **`MANUAL_REVIEW`**.
+5. **Readability & Meaningful Content Validation**: Detects corrupted character encodings (`\ufffd`), repeated characters/tokens, symbol noise, gibberish, and empty headings-only documents; flags partially readable multi-page documents for **`MANUAL_REVIEW`**.
+
+```
+[START] -> file_inspection --(invalid)--> finalize_decision (REJECT)
+                |
+                v (valid)
+           duplicate_check --(exact dup)--> finalize_decision (REJECT)
+                |
+                v (unique)
+         content_extraction --(corrupt/empty)--> finalize_decision (REJECT)
+                |
+        +-------+-------+
+        | (no embedded  | (embedded text present)
+        |  PDF text)    v
+        v           quality_analysis
+vlm_visual_analysis     |
+   |   |                v
+   |   +--(meaningful)->+
+   +--(blank/unavail)--> finalize_decision (ACCEPT / REJECT / MANUAL_REVIEW) -> [END]
 ```
 
-### Step 2: Open the project directory
+---
+
+## 4. Agent 2 – Retrieval and Answer Agent & Evidence Verification
+
+All Ask AI queries (`POST /api/v1/navigator/ask`) are executed by the LangGraph **Retrieval & Answer Agent**:
+
+```
+[START] -> understand_question --(prompt injection)--> finalize_response (REFUSED)
+                |
+                +--(incomplete query)--> abstain_response
+                |
+                v (valid query)
+         verify_permissions --(doc_filter forbidden)--> finalize_response (REFUSED)
+                |
+                v (authorized doc IDs)
+         retrieve_evidence <--------------------+
+                |                               | (1 conditional retry
+                v                               |  if insufficient & retryable)
+         generate_answer                        |
+                |                               |
+                v                               |
+         verify_evidence ---(retry)-------------+
+                |
+        +-------+-------+
+        | (passed)      | (insufficient)
+        v               v
+finalize_response   abstain_response -> finalize_response -> [END]
+```
+
+### 5-Point Evidence Verification Gate
+Before returning any answer, `verify_evidence` validates:
+1. **Passages Relevant**: Retrieved chunks share topical/root alignment with the user's question.
+2. **Evidence Supports Answer**: Claim-to-evidence overlap check (`claim_support_rate >= 0.70`, exact numeric/date check).
+3. **No Unsupported Facts**: Prevents hallucinated statements or invented figures.
+4. **Citations Verified**: Every citation exists in SQLite `documents` and `document_chunks` with matching page numbers.
+5. **RBAC Permissions Verified**: Confirms 100% of cited documents and GraphRAG relations belong to `allowed_doc_ids`.
+
+---
+
+## 5. Search, Knowledge Graph & GraphRAG
+
+- **Three Independent Search Methods** (`/api/v1/navigator/search`):
+  - **Exact Keyword Search**: BM25 lexical matching without synonym expansion.
+  - **Semantic Vector Search**: Dense TF-IDF concept cosine similarity with query concept alignment.
+  - **Hybrid Search**: Combines Semantic + Keyword rankings via **Reciprocal Rank Fusion (RRF)** and deduplicates chunks.
+- **Extractive Search Snippets**: Displays 1–3 focused, highlighted sentences with document name, page number, section title, retrieval method, relevance score, and an expandable **View Full Passage Chunk** toggle.
+- **Knowledge Graph & GraphRAG**: Extracts entities and relationships only from validated, accepted documents, and filters all graph visualizations and GraphRAG traversals strictly by authorized document IDs.
+
+---
+
+## 6. Role-Based Access Control (RBAC)
+
+Three built-in roles (**Admin**, **Knowledge Worker**, **Analyst**) plus custom admin-defined roles are enforced on the backend across:
+- Document list, preview, download, and deletion
+- Exact Keyword Search, Semantic Search, and Hybrid Search
+- LangGraph Retrieval & Answer Agent Q&A
+- Knowledge Graph and GraphRAG expansion
+- Collections, Saved Answers, Search History, Agent Activity logs, and CSV/JSON Exports
+
+---
+
+## 7. Scenario-Based Evaluation
+
+Instead of traditional ranking metrics (Precision@K, Recall@K, MRR), the platform uses **Practical Scenario-Based Evaluation** (`POST /api/v1/navigator/evaluate/scenarios`) running 10 live end-to-end test scenarios:
+1. Correct Answer Retrieval
+2. Relevant Evidence Retrieval
+3. Correct Document Citation
+4. Correct Page Citation
+5. Unsupported-Question Abstention
+6. Permission-Aware Retrieval
+7. Restricted-Document Protection
+8. Evidence Verification
+9. Handling Irrelevant Search Results
+10. Handling Questions with Incomplete Information
+
+Results are displayed in the UI as **Test Case**, **Input Question**, **Expected Behaviour**, **Actual Behaviour**, **Pass/Fail**, and **Explanation**.
+
+---
+
+## 8. Database Schema & Safe Migrations
+
+Startup runs `ensure_database_schema_upgrades(engine)` and `Base.metadata.create_all(bind=engine)` without deleting or resetting existing data:
+- **`documents`** (upgraded safely via `ALTER TABLE`): adds `validation_status`, `validation_result_json`, `rejection_reason`, `last_agent_run_id`.
+- **`pending_validation_uploads`**: stages validated files awaiting confirmation and prevents rejected files from indexing.
+- **`agent_execution_logs`**: stores sanitized LangGraph node traces, status, and duration for both agents.
+- **`scenario_evaluation_runs`**: stores scenario evaluation runs and per-case outcomes.
+
+---
+
+## 9. Environment Variables & API Key Configuration
+
+Copy `.env.example` to `.env` and configure as needed (never commit real secrets):
+
+| Variable | Purpose | Required? |
+| :--- | :--- | :--- |
+| `SECRET_KEY` | JWT signing secret (min 32 chars in production) | Required |
+| `GEMINI_API_KEY` | Enables Google Gemini VLM (`gemini-2.5-flash`) visual inspection for image-based PDFs | Optional (without it, image PDFs route safely to `MANUAL_REVIEW`) |
+| `GROQ_API_KEY` | Enables optional Groq LLM synthesis (`llama-3.3-70b-versatile`) with evidence verification | Optional (built-in grounded extractive synthesis runs without external keys) |
+| `VLM_PROVIDER` | VLM provider identifier (default: `gemini`) | Optional |
+| `VLM_MODEL` | Gemini multimodal model (default: `gemini-2.5-flash`) | Optional |
+| `VLM_TIMEOUT_SECONDS` | Timeout for VLM calls in seconds (default: `20.0`) | Optional |
+| `AGENT_TIMEOUT_SECONDS` | Timeout for LangGraph workflow execution (default: `30.0`) | Optional |
+
+---
+
+## 10. Installation, Running & Testing
+
 ```bash
 cd enterprise-knowledge-navigator
-```
-
-### Step 3: Create a virtual environment
-On Windows:
-```powershell
-python -m venv .venv
-```
-Activate it:
-```powershell
-.venv\Scripts\activate
-```
-
-### Step 4: Install dependencies
-Use the dependency file provided by the repository. If the project contains requirements.txt, run:
-```bash
-pip install -r requirements.txt
-```
-If the project uses a different dependency manager or setup process, follow its actual configuration instead.
-
-### Step 5: Configure environment variables
-Review the project's example configuration and setup instructions.
-
-Create a local environment file only if required. Use placeholder values in example files and never commit real API keys, passwords, tokens, or other secrets.
-
-### Step 6: Start the application
-If the project's configured entry point is run.py, start it with:
-```bash
+python -m pip install -r requirements.txt
 python run.py
 ```
 
-### Step 7: Open the website
-Open the local address reported by the application. For the default configuration described in the project, this is:
-- Web interface: http://127.0.0.1:8000/
-- API documentation: http://127.0.0.1:8000/docs
-- API health endpoint: http://127.0.0.1:8000/api/v1/health
+Access the application:
+- **Web Interface**: `http://127.0.0.1:8000/`
+- **Swagger API Docs**: `http://127.0.0.1:8000/docs`
+- **Health Endpoint**: `http://127.0.0.1:8000/api/v1/health`
 
-These addresses depend on the application's current configuration.
+Run the complete automated test suite (76 tests):
+```bash
+python -m pytest tests -v
+```
 
----
-
-## 13. How to Use the Application
-
-### Step 1: Sign in
-Open the website and sign in with a valid account. Choose the appropriate role and use the credentials configured for that account.
-
-### Step 2: Upload a document
-- Navigate to the document-upload section.
-- Select a supported file.
-- Submit the upload.
-- Wait for processing to complete.
-- Check the document's status in the document repository.
-
-### Step 3: Verify document indexing
-- Open the document repository and find the uploaded filename.
-- Check its processing status and any available information about pages, chunks, and extracted entities.
-
-A successfully indexed document should be available to the retrieval pipeline. If processing fails, inspect the error and follow the available retry or troubleshooting options.
-
-### Step 4: Search for information
-- Open the search feature and enter a term or question related to the document.
-- Review the returned passages and source information.
-
-### Step 5: Ask the AI assistant
-- Navigate to the question-answering interface and enter a question that can be answered from the uploaded document.
-- For example:
-  > "What encryption standard is required for enterprise data at rest?"
-- Read the answer and inspect its citations to identify the supporting document and page.
-
-### Step 6: Explore knowledge relationships
-- If graph functionality is enabled, open the knowledge graph or enable the GraphRAG option in the question-answering interface.
-- Ask a question that involves a relationship between two entities. Compare the returned evidence with the source document.
-
-### Step 7: Use role-specific features
-- **Administrator**: Review available user-management and administrative tools.
-- **Knowledge Worker**: Upload documents, search, and ask questions.
-- **Analyst**: Explore relationships and run available evaluation tools.
+Default seeded development accounts (`ENABLE_DEMO_ACCOUNTS=true`):
+- **Administrator**: `admin@eknavigator.com` / `Admin@123456`
+- **Knowledge Worker**: `worker@eknavigator.com` / `Worker@123456`
+- **Analyst**: `analyst@eknavigator.com` / `Analyst@123456`
 
 ---
 
-## 14. Example Use Case
+## 11. Known Limitations
 
-Consider an organization that maintains a security policy in a DOCX document.
-
-The policy states:
-> "All enterprise data at rest must employ AES-256 encryption."
-
-A Knowledge Worker uploads the document and waits until it is indexed.
-
-The worker then asks:
-- **Question**: What encryption standard must be used for enterprise data at rest?
-
-The application retrieves relevant passages and displays an answer based on the indexed documentation.
-
-- **Expected evidence**: AES-256 encryption, supported by the policy document and its corresponding page reference.
-
-The user can open the citation to verify the original wording.
-
-This example describes the expected behavior when the uploaded document contains the stated policy and the retrieval pipeline processes it correctly. The actual response should always be checked against the source document.
-
----
-
-## 15. Security and Access Control
-
-The project includes authentication and role-based access-control functionality.
-
-Security-related components described in the project include:
-- User authentication.
-- Role-based feature permissions.
-- Password hashing.
-- JWT-based authentication where configured.
-- Password-recovery functionality where configured.
-- Administrative audit information where implemented.
-
-### Security Best Practices
-- Never commit API keys, passwords, JWT secrets, private keys, or real .env files.
-- Do not upload private organizational documents to a public repository.
-- Use appropriate permissions for user accounts.
-- Keep dependencies updated.
-- Use HTTPS and secure deployment configuration when deploying beyond a local development environment.
-- Do not treat source citations or a "grounded" status as proof that every answer is correct.
-- Verify access-control behavior before using the application with confidential information.
-
-The presence of a security feature in the project does not by itself establish that the entire application has been security-audited.
-
----
-
-## 16. Testing and Evaluation
-
-The project includes or describes testing and evaluation functionality. The current repository should be checked for the tests and metrics actually implemented.
-
-Relevant evaluation metrics include:
-
-| Metric | Meaning |
-| :--- | :--- |
-| **Precision@K** | Measures how many of the top K retrieved results are relevant. |
-| **Recall@K** | Measures how many of the relevant items are found among the top K results. |
-| **Mean Reciprocal Rank (MRR)** | Measures how highly the first relevant result appears in the ranking. |
-| **Groundedness** | Evaluates how well an answer is supported by the available evidence, according to the evaluation method used. |
-| **Latency** | Measures the time taken to process a request. |
-
-Metric values should be reported only when they have been obtained from actual evaluation runs. Results depend on the test dataset, queries, relevance labels, configuration, and evaluation method.
-
----
-
-## 17. Limitations
-
-- Answer quality depends on the accuracy and completeness of uploaded documents.
-- Scanned PDFs may require OCR support if they do not contain extractable text.
-- Retrieval techniques can miss relevant information or return passages that are only partially relevant.
-- Rule-based entity extraction may fail to identify some entities or relationships.
-- Knowledge graph results depend on the quality of the extracted relationships.
-- Source citations help users verify answers but do not guarantee correctness.
-- External language-model functionality depends on the configured integration and availability of the service.
-- Performance and security depend on the environment, implementation, configuration, and workload.
-
----
-
-## 18. Future Enhancements
-
-Potential future improvements include:
-- Improved support for scanned documents through OCR.
-- More advanced semantic retrieval using properly configured embedding models.
-- Improved entity and relationship extraction.
-- More comprehensive automated evaluation.
-- Better document-level and user-level access controls.
-- Expanded support for document formats.
-- Improved monitoring and performance optimization.
-- More extensive automated testing and deployment validation.
-
-These are potential enhancements and should not be interpreted as features that are already implemented.
-
----
-
-## 19. Conclusion
-
-Enterprise Knowledge Navigator aims to make organizational knowledge easier to discover and verify.
-
-By combining document processing, information retrieval, grounded question answering, knowledge graph functionality, source citations, and role-based access control, the application provides a unified interface for searching organizational information.
-
-The project demonstrates how information retrieval and structured knowledge relationships can help users find relevant evidence more efficiently while retaining the ability to check answers against their original sources.
-
----
-
-## Repository
-
-- **GitHub**: https://github.com/shweeta1015/enterprise-knowledge-navigator
-- **Project**: Enterprise Knowledge Navigator
-- **Focus**: Document Retrieval, Grounded Question Answering, Knowledge Graphs, and Enterprise Knowledge Discovery
+- **Image-Based PDFs without `GEMINI_API_KEY`**: Because traditional OCR is intentionally excluded, scanned/image-only PDFs with visual content require `GEMINI_API_KEY` for automated VLM understanding. When the key is absent, the Document Validation Agent detects the visual content via `pypdfium2` and transparently routes the file to `MANUAL_REVIEW` rather than guessing or silently accepting it.
+- **External LLM Synthesis**: Without `GROQ_API_KEY`, the Retrieval & Answer Agent relies on deterministic grounded extractive synthesis, which guarantees factual fidelity from retrieved sentences but has more structured phrasing than an instruction-tuned LLM.
+- **Single-Host SQLite**: Designed for local and single-node academic/enterprise deployment; high-concurrency production deployments should migrate `DATABASE_URL` to PostgreSQL.

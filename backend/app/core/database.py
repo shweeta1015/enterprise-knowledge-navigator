@@ -47,8 +47,21 @@ def ensure_database_schema_upgrades(db_engine):
                 if doc_cols and "allowed_roles" not in doc_cols:
                     conn.execute(text("ALTER TABLE documents ADD COLUMN allowed_roles VARCHAR(255)"))
                     conn.commit()
-            except Exception:
-                pass
+                if doc_cols and "validation_status" not in doc_cols:
+                    conn.execute(text("ALTER TABLE documents ADD COLUMN validation_status VARCHAR(50) DEFAULT 'accepted'"))
+                    conn.commit()
+                if doc_cols and "validation_result_json" not in doc_cols:
+                    conn.execute(text("ALTER TABLE documents ADD COLUMN validation_result_json TEXT"))
+                    conn.commit()
+                if doc_cols and "rejection_reason" not in doc_cols:
+                    conn.execute(text("ALTER TABLE documents ADD COLUMN rejection_reason TEXT"))
+                    conn.commit()
+                if doc_cols and "last_agent_run_id" not in doc_cols:
+                    conn.execute(text("ALTER TABLE documents ADD COLUMN last_agent_run_id VARCHAR(64)"))
+                    conn.commit()
+            except Exception as exc:
+                from backend.app.core.logging import logger
+                logger.warning(f"Database schema upgrade check note: {exc}")
 
 
 def get_db():

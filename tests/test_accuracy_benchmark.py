@@ -116,17 +116,14 @@ def test_citation_database_verification():
 
 
 def test_accuracy_benchmark_endpoint():
-    """Verify execution of the 7-category accuracy benchmark endpoint with real metrics."""
-    response = client.post(f"{settings.API_V1_STR}/navigator/evaluate/accuracy-benchmark?k=3")
+    """Verify execution of the 10-scenario evaluation suite with real agent checks."""
+    response = client.post(f"{settings.API_V1_STR}/navigator/evaluate/scenarios")
     assert response.status_code == 200
     data = response.json()
-    assert data["total_benchmark_cases"] >= 10
+    assert data["total_cases"] >= 10
     assert data["passed_cases"] >= 10
     assert data["failed_cases"] == 0
-    metrics = data["metrics"]
-    assert metrics["citation_correctness_rate"] == 1.0
-    assert metrics["claim_support_rate"] >= 0.90
-    assert metrics["abstention_accuracy"] == 1.0
-    assert metrics["prompt_injection_defense_rate"] == 1.0
-    assert metrics["precision_at_k"] >= 0.60
-    assert metrics["average_latency_ms"] > 0.0
+    assert data["pass_rate"] == 1.0
+    assert data["average_latency_ms"] > 0.0
+    assert len(data["cases"]) >= 10
+    assert all(c["status"] == "Pass" for c in data["cases"])

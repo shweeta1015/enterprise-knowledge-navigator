@@ -1,25 +1,191 @@
 """
 Persistent Vector Index & Hybrid Retrieval Service.
 Implements:
-- TF-IDF Sparse Inverted Index
-- Dense Statistical Embeddings & Cosine Retrieval
-- Keyword BM25/Exact Frequency Matching
-- Hybrid Reciprocal Rank Fusion (RRF)
-- Top-K Filtering by Document & Metadata
+- Okapi BM25 Lexical Inverted Index with Length Normalization & Exact Phrase Matching
+- Dense Concept Vector Space via Latent Semantic Analysis (TruncatedSVD + Sublinear TF-IDF)
+- Reciprocal Rank Fusion (RRF) Hybrid Search with Rank & Score Provenance Tracking
+- Top-K Filtering by Document Scope & RBAC Permissions
 - Disk Persistence in data/vector_store/
 """
 
 import json
 import math
 import pickle
+import re
+from collections import Counter
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple, Set
+
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
+from sklearn.decomposition import TruncatedSVD
 from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
+
+
+class BM25Index:
+    """
+    Okapi BM25 Lexical Inverted Index with document length normalization
+    and exact phrase matching.
+    """
+
+    def __init__(self, k1: float = 1.5, b: float = 0.75):
+        self.k1 = k1
+        self.b = b
+        self.doc_count = 0
+        self.avgdl = 0.0
+        self.doc_lengths: List[int] = []
+        self.doc_tokens: List[List[str]] = []
+        self.doc_freqs: Dict[str, int] = {}
+        self.idf: Dict[str, float] = {}
+
+    def fit(self, corpus: List[str]):
+        self.doc_count = len(corpus)
+        if self.doc_count == 0:
+            self.avgdl = 0.0
+            self.doc_lengths = []
+            self.doc_tokens = []
+            self.doc_freqs = {}
+            self.idf = {}
+            return
+
+        self.doc_lengths = []
+        self.doc_tokens = []
+        self.doc_freqs = {}
+
+        for doc in corpus:
+            tokens = self._tokenize(doc)
+            self.doc_tokens.append(tokens)
+            self.doc_lengths.append(len(tokens))
+            unique_tokens = set(tokens)
+            for t in unique_tokens:
+                self.doc_freqs[t] = self.doc_freqs.get(t, 0) + 1
+
+        self.avgdl = sum(self.doc_lengths) / max(self.doc_count, 1)
+
+        # Standard BM25 IDF formula: ln((N - n + 0.5) / (n + 0.5) + 1.0)
+        self.idf = {}
+        for term, df in self.doc_freqs.items():
+            self.idf[term] = math.log((self.doc_count - df + 0.5) / (df + 0.5) + 1.0)
+
+    @staticmethod
+    def _tokenize(text: str) -> List[str]:
+        # Preserve alphanumerics and hyphens (e.g. aes-256, sha-256, tls-1.2, wfh, hr)
+        clean_text = text.lower().replace('/', ' ').replace('\\', ' ')
+        raw_tokens = re.findall(r'[a-zA-Z0-9_\-]+', clean_text)
+        return [t.strip('-') for t in raw_tokens if len(t.strip('-')) >= 2]
+
+    def score_query(self, query: str, doc_idx: int, raw_doc_text: str) -> Tuple[float, List[str]]:
+        if doc_idx >= len(self.doc_tokens):
+            return 0.0, []
+
+        tokens = self.doc_tokens[doc_idx]
+        dl = self.doc_lengths[doc_idx]
+        if dl == 0:
+            return 0.0, []
+
+        q_tokens = self._tokenize(query)
+        if not q_tokens:
+            return 0.0, []
+
+        content_tokens = [t for t in q_tokens if t not in ENGLISH_STOP_WORDS]
+        active_tokens = content_tokens if content_tokens else q_tokens
+
+        doc_tf = Counter(tokens)
+        score = 0.0
+        matched_terms = []
+
+        for qt in active_tokens:
+            if qt in doc_tf:
+                tf = doc_tf[qt]
+                idf = self.idf.get(qt, 0.5)
+                num = tf * (self.k1 + 1.0)
+                denom = tf + self.k1 * (1.0 - self.b + self.b * (dl / max(self.avgdl, 1.0)))
+                score += idf * (num / denom)
+                matched_terms.append(qt)
+
+        # Coverage scaling: prioritize chunks that cover more distinct content terms from the query
+        if active_tokens and matched_terms:
+            coverage = len(matched_terms) / len(active_tokens)
+            score *= (0.6 + 0.6 * coverage)
+
+        # Exact phrase bonus: consecutive query tokens appearing in chunk text
+        clean_doc = raw_doc_text.lower()
+        if len(q_tokens) >= 2:
+            exact_q = " ".join(q_tokens)
+            if exact_q in clean_doc:
+                score += 5.0 + len(q_tokens) * 0.5
+            else:
+                for i in range(len(q_tokens) - 1):
+                    bigram = f"{q_tokens[i]} {q_tokens[i+1]}"
+                    if bigram in clean_doc:
+                        score += 1.5
+
+        return score, list(set(matched_terms))
+
+
+class DenseSemanticModel:
+    """
+    Dense Semantic Concept Space using Latent Semantic Analysis (TruncatedSVD on TF-IDF n-grams).
+    Enables semantic conceptual retrieval even when query terms differ lexically.
+    """
+
+    def __init__(self, n_components: int = 40):
+        self.n_components = n_components
+        self.vectorizer: Optional[TfidfVectorizer] = None
+        self.svd: Optional[TruncatedSVD] = None
+        self.dense_matrix: Optional[np.ndarray] = None
+
+    def fit(self, corpus: List[str]):
+        if not corpus:
+            self.vectorizer = None
+            self.svd = None
+            self.dense_matrix = None
+            return
+
+        self.vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+            max_features=25000
+        )
+        tfidf_mat = self.vectorizer.fit_transform(corpus)
+
+        n_samples, n_features = tfidf_mat.shape
+        n_comp = min(self.n_components, n_samples - 1, n_features - 1)
+        if n_comp >= 2:
+            self.svd = TruncatedSVD(n_components=n_comp, random_state=42)
+            dense_mat = self.svd.fit_transform(tfidf_mat)
+            norms = np.linalg.norm(dense_mat, axis=1, keepdims=True)
+            norms[norms == 0] = 1.0
+            self.dense_matrix = dense_mat / norms
+        else:
+            self.svd = None
+            self.dense_matrix = tfidf_mat
+
+    def score_query(self, query: str) -> np.ndarray:
+        if self.vectorizer is None or self.dense_matrix is None:
+            return np.array([])
+
+        try:
+            q_tfidf = self.vectorizer.transform([query])
+            if self.svd is not None:
+                q_dense = self.svd.transform(q_tfidf)
+                norm = np.linalg.norm(q_dense)
+                if norm > 0:
+                    q_dense = q_dense / norm
+                    sims = np.dot(self.dense_matrix, q_dense.T).flatten()
+                    return np.clip(sims, -1.0, 1.0)
+                else:
+                    return np.zeros(self.dense_matrix.shape[0])
+            else:
+                sims = cosine_similarity(q_tfidf, self.dense_matrix).flatten()
+                return np.clip(sims, 0.0, 1.0)
+        except Exception as e:
+            logger.warning(f"Dense semantic scoring exception: {e}")
+            return np.zeros(self.dense_matrix.shape[0] if hasattr(self.dense_matrix, "shape") else 0)
 
 
 class VectorIndexService:
@@ -32,7 +198,9 @@ class VectorIndexService:
 
         self.vectorizer: Optional[TfidfVectorizer] = None
         self.tfidf_matrix = None
-        self.chunks: List[Dict[str, Any]] = []  # List of chunk metadata dicts
+        self.bm25_model = BM25Index()
+        self.dense_model = DenseSemanticModel()
+        self.chunks: List[Dict[str, Any]] = []
         self.load_index()
 
     def load_index(self):
@@ -43,19 +211,30 @@ class VectorIndexService:
                     data = pickle.load(f)
                     self.vectorizer = data.get("vectorizer")
                     self.tfidf_matrix = data.get("tfidf_matrix")
+                    self.dense_model = data.get("dense_model") or DenseSemanticModel()
+                    self.bm25_model = data.get("bm25_model") or BM25Index()
 
                 with open(self.chunks_meta_file, "r", encoding="utf-8") as f:
                     self.chunks = json.load(f)
+
+                # Rebuild if models were not previously saved or lack matrix
+                if self.chunks and (self.dense_model.dense_matrix is None or self.bm25_model.doc_count == 0):
+                    self._rebuild_index()
+
                 logger.info(f"Loaded {len(self.chunks)} persistent chunks into vector search index.")
             else:
                 self.chunks = []
                 self.vectorizer = None
                 self.tfidf_matrix = None
+                self.bm25_model = BM25Index()
+                self.dense_model = DenseSemanticModel()
         except Exception as e:
             logger.error(f"Failed to load vector index: {e}. Initializing fresh index.")
             self.chunks = []
             self.vectorizer = None
             self.tfidf_matrix = None
+            self.bm25_model = BM25Index()
+            self.dense_model = DenseSemanticModel()
 
     def save_index(self):
         """Persists current vector matrix and chunk metadata to disk."""
@@ -64,7 +243,9 @@ class VectorIndexService:
             with open(self.index_file, "wb") as f:
                 pickle.dump({
                     "vectorizer": self.vectorizer,
-                    "tfidf_matrix": self.tfidf_matrix
+                    "tfidf_matrix": self.tfidf_matrix,
+                    "dense_model": self.dense_model,
+                    "bm25_model": self.bm25_model
                 }, f)
 
             with open(self.chunks_meta_file, "w", encoding="utf-8") as f:
@@ -109,7 +290,6 @@ class VectorIndexService:
 
     def add_document_chunks(self, document_id: str, filename: str, chunks_data: List[Dict[str, Any]]):
         """Adds or updates chunks for a document and rebuilds the vector index."""
-        # Remove any existing chunks for this document
         self.chunks = [c for c in self.chunks if c.get("document_id") != document_id]
 
         for c in chunks_data:
@@ -135,24 +315,24 @@ class VectorIndexService:
             self.save_index()
 
     def _rebuild_index(self):
-        """Fits TfidfVectorizer across all active chunks in the knowledge base."""
+        """Rebuilds both the BM25 lexical index and the dense semantic concept vector space."""
         if not self.chunks:
             self.vectorizer = None
             self.tfidf_matrix = None
+            self.bm25_model = BM25Index()
+            self.dense_model = DenseSemanticModel()
             return
 
         corpus = [c["content"] for c in self.chunks]
-        self.vectorizer = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2),
-            sublinear_tf=True,
-            max_features=25000
-        )
-        self.tfidf_matrix = self.vectorizer.fit_transform(corpus)
-        logger.info(f"Rebuilt TF-IDF semantic vector space: {self.tfidf_matrix.shape[0]} chunks x {self.tfidf_matrix.shape[1]} features")
+        self.bm25_model.fit(corpus)
+        self.dense_model.fit(corpus)
+        self.vectorizer = self.dense_model.vectorizer
+        self.tfidf_matrix = self.dense_model.dense_matrix
+
+        logger.info(f"Rebuilt BM25 index and Dense Concept Vector Space with {len(self.chunks)} chunks.")
 
     def _expand_query(self, query: str) -> Tuple[str, List[str]]:
-        """Extracts morphological stems and domain synonyms for robust semantic matching."""
+        """Extracts morphological stems and domain synonyms for conceptual semantic matching."""
         tokens = [t.lower().strip(".,;:?!'\"()[]{}") for t in query.split() if t.strip(".,;:?!'\"()[]{}")]
         roots = set()
         for t in tokens:
@@ -177,6 +357,10 @@ class VectorIndexService:
             synonyms.update(["docker", "containerization"])
         if "database" in q_lower:
             synonyms.update(["postgresql", "redis"])
+        if "protect" in q_lower or "security" in q_lower or "confidential" in q_lower:
+            synonyms.update(["encryption", "security", "protect", "tls", "aes"])
+        if "network" in q_lower or "transit" in q_lower:
+            synonyms.update(["transit", "network", "transmission", "tls"])
 
         expansion_terms = list(roots.union(synonyms))
         expanded_query = f"{query} {' '.join(expansion_terms)}" if expansion_terms else query
@@ -189,25 +373,31 @@ class VectorIndexService:
         document_id: Optional[str] = None,
         allowed_doc_ids: Optional[Set[str]] = None
     ) -> List[Dict[str, Any]]:
-        """Vector retrieval using TF-IDF sublinear vector space with cosine similarity and query expansion."""
-        if not query or not query.strip() or not self.chunks or self.vectorizer is None or self.tfidf_matrix is None:
+        """
+        Dense semantic concept search comparing query meaning with document chunks
+        in dense concept vector space. Returns cosine similarity.
+        """
+        if not query or not query.strip() or not self.chunks or self.dense_model.dense_matrix is None:
             return []
 
+        # Conceptual query alignment expands domain synonyms for dense vector projection
         expanded_query, _ = self._expand_query(query)
-        query_vec = self.vectorizer.transform([expanded_query])
-        similarities = cosine_similarity(query_vec, self.tfidf_matrix).flatten()
+        sims = self.dense_model.score_query(expanded_query)
+        if len(sims) == 0 or np.all(sims <= 0):
+            sims = self.dense_model.score_query(query)
 
         scored = []
-        for idx, score in enumerate(similarities):
+        for idx, score in enumerate(sims):
             chunk = self.chunks[idx]
             if document_id and chunk.get("document_id") != document_id:
                 continue
             if allowed_doc_ids is not None and chunk.get("document_id") not in allowed_doc_ids:
                 continue
-            if score > 0.001:
+            if score > 0.01:
                 scored.append({
                     **chunk,
                     "score": round(float(score), 4),
+                    "semantic_score": round(float(score), 4),
                     "retrieval_mode": "semantic"
                 })
 
@@ -221,62 +411,38 @@ class VectorIndexService:
         document_id: Optional[str] = None,
         allowed_doc_ids: Optional[Set[str]] = None
     ) -> List[Dict[str, Any]]:
-        """Lexical term matching with stopword filtering, phrase matching, and frequency density scoring."""
+        """
+        Exact lexical term matching using BM25 ranking, term frequency, document length normalization,
+        and exact phrase bonus. Does NOT perform synonym expansion.
+        """
         if not query or not query.strip() or not self.chunks:
             return []
 
-        from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-
-        framing_meta_words = {
-            "company", "enterprise", "corporate", "policy", "protocol", "procedure", "process",
-            "framework", "strategy", "guidelines", "rules", "standard", "documentation",
-            "overview", "information", "details", "system", "describe", "many", "much", "tell",
-            "show", "explain", "give", "please", "regarding", "related", "pertaining", "accordance",
-            "requirement", "specification"
-        }
-        stopwords = set(ENGLISH_STOP_WORDS).union(framing_meta_words)
-
-        expanded_query, exp_terms = self._expand_query(query)
-        raw_tokens = [t.lower().strip(".,;:?!'\"()[]{}") for t in expanded_query.split() if t.strip(".,;:?!'\"()[]{}")]
-        filtered_terms = [t for t in raw_tokens if len(t) >= 2 and t not in stopwords]
-        query_terms = filtered_terms if filtered_terms else raw_tokens
-
-        # Extract 2-word and 3-word n-gram phrases from query for exact phrase match bonus
-        phrases = []
-        if len(raw_tokens) >= 2:
-            for i in range(len(raw_tokens) - 1):
-                p2 = f"{raw_tokens[i]} {raw_tokens[i+1]}"
-                if raw_tokens[i] not in stopwords or raw_tokens[i+1] not in stopwords:
-                    phrases.append(p2)
-        if len(raw_tokens) >= 3:
-            for i in range(len(raw_tokens) - 2):
-                p3 = f"{raw_tokens[i]} {raw_tokens[i+1]} {raw_tokens[i+2]}"
-                phrases.append(p3)
+        q_clean = query.strip()
+        q_tokens = self.bm25_model._tokenize(q_clean)
+        if not q_tokens:
+            return []
 
         scored = []
-        for chunk in self.chunks:
+        for idx, chunk in enumerate(self.chunks):
             if document_id and chunk.get("document_id") != document_id:
                 continue
             if allowed_doc_ids is not None and chunk.get("document_id") not in allowed_doc_ids:
                 continue
-            text_lower = chunk["content"].lower()
-            matches = sum(text_lower.count(term) for term in query_terms)
 
-            # Phrase bonus: exact multi-word phrase matching
-            phrase_bonus = sum(1.5 for phrase in phrases if phrase in text_lower)
-
-            if matches > 0 or phrase_bonus > 0:
-                # Score based on term occurrences and phrase bonus normalized by length
-                kw_score = (matches + (phrase_bonus * 2.0)) / (len(text_lower.split()) + 10)
+            bm25_score, matched_terms = self.bm25_model.score_query(q_clean, idx, chunk["content"])
+            if bm25_score > 0.05 and matched_terms:
+                max_expected = max(4.0, len(q_tokens) * 2.8)
+                norm_score = min(0.9999, bm25_score / max_expected)
                 scored.append({
                     **chunk,
-                    "score": round(float(kw_score), 4),
-                    "term_matches": matches,
-                    "phrase_bonus": round(phrase_bonus, 2),
+                    "score": round(float(norm_score), 4),
+                    "keyword_score": round(float(bm25_score), 4),
+                    "matched_terms": matched_terms,
                     "retrieval_mode": "keyword"
                 })
 
-        scored.sort(key=lambda x: x["score"], reverse=True)
+        scored.sort(key=lambda x: x["keyword_score"], reverse=True)
         return scored[:top_k]
 
     def hybrid_search(
@@ -285,46 +451,77 @@ class VectorIndexService:
         top_k: int = 5,
         document_id: Optional[str] = None,
         allowed_doc_ids: Optional[Set[str]] = None,
-        semantic_weight: float = 0.7,
-        keyword_weight: float = 0.3
+        semantic_weight: float = 0.5,
+        keyword_weight: float = 0.5
     ) -> List[Dict[str, Any]]:
         """
         Hybrid retrieval combining semantic vector similarity and keyword search
-        using Reciprocal Rank Fusion (RRF), exact phrase boosting, and passage deduplication.
+        using Reciprocal Rank Fusion (RRF), preserving provenance ranks, and deduplicating passages.
         """
         if not query or not query.strip() or not self.chunks:
             return []
 
-        semantic_results = self.semantic_search(query, top_k=top_k * 2, document_id=document_id, allowed_doc_ids=allowed_doc_ids)
-        keyword_results = self.keyword_search(query, top_k=top_k * 2, document_id=document_id, allowed_doc_ids=allowed_doc_ids)
+        fetch_k = max(top_k * 3, 10)
+        semantic_results = self.semantic_search(
+            query, top_k=fetch_k, document_id=document_id, allowed_doc_ids=allowed_doc_ids
+        )
+        keyword_results = self.keyword_search(
+            query, top_k=fetch_k, document_id=document_id, allowed_doc_ids=allowed_doc_ids
+        )
 
-        # Build fused score map
         fused: Dict[str, Dict[str, Any]] = {}
         rrf_k = 60
 
         for rank, res in enumerate(semantic_results):
             cid = res["chunk_id"]
             if cid not in fused:
-                fused[cid] = {**res, "semantic_score": res["score"], "keyword_score": 0.0, "rrf_score": 0.0}
-            fused[cid]["semantic_score"] = res["score"]
-            fused[cid]["rrf_score"] += semantic_weight * (1.0 / (rrf_k + rank + 1))
+                fused[cid] = {
+                    **res,
+                    "semantic_score": res.get("semantic_score", res["score"]),
+                    "keyword_score": None,
+                    "semantic_rank": rank + 1,
+                    "keyword_rank": None,
+                    "matched_terms": [],
+                    "rrf_raw": 0.0
+                }
+            fused[cid]["semantic_rank"] = rank + 1
+            fused[cid]["semantic_score"] = res.get("semantic_score", res["score"])
+            fused[cid]["rrf_raw"] += semantic_weight * (1.0 / (rrf_k + rank + 1))
 
         for rank, res in enumerate(keyword_results):
             cid = res["chunk_id"]
             if cid not in fused:
-                fused[cid] = {**res, "semantic_score": 0.0, "keyword_score": res["score"], "rrf_score": 0.0}
-            fused[cid]["keyword_score"] = res["score"]
-            fused[cid]["rrf_score"] += keyword_weight * (1.0 / (rrf_k + rank + 1))
+                fused[cid] = {
+                    **res,
+                    "semantic_score": None,
+                    "keyword_score": res.get("keyword_score", res["score"]),
+                    "semantic_rank": None,
+                    "keyword_rank": rank + 1,
+                    "matched_terms": res.get("matched_terms", []),
+                    "rrf_raw": 0.0
+                }
+            else:
+                fused[cid]["keyword_rank"] = rank + 1
+                fused[cid]["keyword_score"] = res.get("keyword_score", res["score"])
+                fused[cid]["matched_terms"] = res.get("matched_terms", [])
+            fused[cid]["rrf_raw"] += keyword_weight * (1.0 / (rrf_k + rank + 1))
 
-        # Calculate final combined normalized score
+        # Tiebreaker: small bonus for exact query occurrence in chunk text
+        q_lower = query.lower().strip("?.,!")
+        for item in fused.values():
+            if q_lower and q_lower in item["content"].lower():
+                item["rrf_raw"] += 0.001
+
+        max_rrf = (semantic_weight + keyword_weight) / (rrf_k + 1)
         final_list = list(fused.values())
         for item in final_list:
-            item["score"] = round(item["rrf_score"] * 100, 4)
+            norm_score = min(0.9999, item["rrf_raw"] / max_rrf)
+            item["score"] = round(float(norm_score), 4)
             item["retrieval_mode"] = "hybrid_rrf"
 
         final_list.sort(key=lambda x: x["score"], reverse=True)
 
-        # Deduplicate redundant/identical passages
+        # Deduplicate identical or near-identical passages (> 88% token overlap)
         deduped: List[Dict[str, Any]] = []
         for item in final_list:
             item_words = set(item["content"].lower().split())

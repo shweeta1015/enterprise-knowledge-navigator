@@ -64,14 +64,14 @@ def get_system_info():
         database_url=settings.DATABASE_URL.split("///")[-1],
         features_available=[
             "Core FastAPI Application Engine",
+            "LangGraph Agentic Orchestration (Document Validation & Retrieval Agents)",
+            "Vision-Language Model (VLM) Document Understanding (Gemini / pypdfium2)",
             "Pydantic Validation & Configuration",
             "Relational Storage & Schema Verification (SQLite)",
-            "Machine Learning TF-IDF Vectorization & Cosine Similarity (scikit-learn)",
-            "Unsupervised K-Means Semantic Clustering (scikit-learn)",
-            "Storage & Directory Readiness Verification",
-            "Structured File & Console Event Logging",
-            "Health & Diagnostics API Layer",
-            "Operational Administration Interface"
+            "Hybrid Search (BM25 Lexical + Dense Vector RRF Fusion)",
+            "Machine Learning TF-IDF Vectorization & K-Means Clustering (scikit-learn)",
+            "Scenario-Based Retrieval & Evidence Verification Evaluation",
+            "Role-Based Access Control & Audit Logging"
         ],
         storage_status={
             "raw_docs_dir": settings.RAW_DOCS_DIR.exists(),

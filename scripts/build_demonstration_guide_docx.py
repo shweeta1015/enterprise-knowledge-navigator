@@ -226,93 +226,8 @@ def add_screenshot_block(doc, screen_id, page_title, image_filename, purpose, el
         add_bullet(doc, f'"{el["speech_script"]}"', bold_prefix="11. Spoken Demonstration Script: ")
         doc.add_paragraph() # Spacing between elements
 
-def build_full_demonstration_guide():
-    doc = Document()
-
-    # Configure Margins
-    for s in doc.sections:
-        s.top_margin = Inches(0.8)
-        s.bottom_margin = Inches(0.8)
-        s.left_margin = Inches(0.8)
-        s.right_margin = Inches(0.8)
-
-    # =========================================================================
-    # COVER PAGE
-    # =========================================================================
-    p_title = doc.add_paragraph()
-    p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_title.paragraph_format.space_before = Pt(64)
-    p_title.paragraph_format.space_after = Pt(8)
-    r_t = p_title.add_run("Enterprise Knowledge Navigator")
-    r_t.font.name = "Segoe UI"
-    r_t.font.size = Pt(28)
-    r_t.font.bold = True
-    r_t.font.color.rgb = COLOR_PRIMARY
-
-    p_sub = doc.add_paragraph()
-    p_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_sub.paragraph_format.space_after = Pt(16)
-    r_sub = p_sub.add_run("Enterprise Semantic Retrieval, GraphRAG & Institutional Intelligence Platform\nComplete Live Website Demonstration, Code-Grounded Feature Walkthrough, and Oral Examination Defense Guide")
-    r_sub.font.name = "Segoe UI"
-    r_sub.font.size = Pt(12)
-    r_sub.font.color.rgb = COLOR_SECONDARY
-
-    # Divider
-    p_div = doc.add_paragraph()
-    p_div.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_div.paragraph_format.space_after = Pt(28)
-    r_div = p_div.add_run("―" * 44)
-    r_div.font.color.rgb = COLOR_MUTED
-
-    # Metadata Table
-    meta_headers = ["Project Specification Dimension", "Verified Implementation Details"]
-    meta_rows = [
-        ["Project Title", "Enterprise Knowledge Navigator"],
-        ["Subtitle & Scope", "Grounded GraphRAG, Hybrid Semantic Retrieval & Institutional Governance"],
-        ["Repository Reference", "https://github.com/shweeta1015/enterprise-knowledge-navigator (Branch: main)"],
-        ["Target Roles Demonstrated", "1. Senior Administrator | 2. Knowledge Worker | 3. Knowledge Analyst"],
-        ["Verification Standard", "100% Passed (63 Pytest Automated Tests & 29 Pre-Flight System Checks)"],
-        ["Deployment Architecture", "Localhost Zero-Key Deterministic Extractive RAG (http://127.0.0.1:8000)"],
-        ["Frontend Tech Stack", "Modern Semantic HTML5, Vanilla ES6+ SPA Architecture, CSS Grid, D3.js v7"],
-        ["Backend Tech Stack", "FastAPI (Python 3.14 ASGI), Uvicorn, SQLite3, Scikit-Learn TF-IDF, NetworkX GraphRAG"],
-        ["Document Classification", "Academic Capstone Project Demonstration Manual & Viva Voce Kit"],
-        ["Documentation Timestamp", "Academic Year 2026-2027 / Verified Live on Localhost"]
-    ]
-    create_styled_table(doc, meta_headers, meta_rows, col_widths=[2.4, 4.4])
-
-    doc.add_page_break()
-
-    # =========================================================================
-    # TABLE OF CONTENTS & ARCHITECTURE OVERVIEW
-    # =========================================================================
-    add_heading_1(doc, "Demonstration Manual Table of Contents & Roadmap")
-    add_body(doc, "This document serves as the official, comprehensive demonstration guide and oral defense manual for the Enterprise Knowledge Navigator platform. It presents all 31 genuine screenshots captured directly from the live application running on localhost:8000, accompanied by code-grounded element-by-element explanations, step-by-step instructions, and exact speaking scripts.")
-
-    toc_headers = ["Section", "Scope & Coverage", "Target Role & Verified State"]
-    toc_rows = [
-        ["Section A", "Public Landing Page, Login Portal, Self-Service Password Recovery", "Public / Unauthenticated & OAuth2 Token Gate"],
-        ["Section B", "Administrator Tour (19 Views/Modals: Dashboard, Documents, Preview, Search, Assistant, Collections, Saved, Graph, Evaluation, Users, Provision Modal, Roles, Custom Role Modal, Reports, Audit, System, Notifications, Profile)", "Senior Administrator (Full Governance & Telemetry)"],
-        ["Section C", "Knowledge Worker Tour (5 Views: Scoped Dashboard, Document Hub, Grounded Assistant, Collections, RBAC Navigation Isolation)", "Knowledge Worker (Department-Scoped Access)"],
-        ["Section D", "Knowledge Analyst Tour (4 Views: Analytical Dashboard, Co-Occurrence Knowledge Graph, IR Benchmarks, Compliance Export)", "Knowledge Analyst (GraphRAG & Quantitative IR)"],
-        ["Section E", "Master Live Demonstration Checklist & Oral Defense Speech", "All Three Roles (5-Minute Sequential Script)"],
-        ["Section F", "Academic Viva Voce Examination Kit (25 Questions & Model Answers)", "Technical Examination Preparation"]
-    ]
-    create_styled_table(doc, toc_headers, toc_rows, col_widths=[1.2, 4.0, 1.6])
-
-    # Overall Architecture Diagram
-    arch_img = DIAGRAM_DIR / "arch_overall.png"
-    if arch_img.exists():
-        add_heading_2(doc, "System Architecture Foundation")
-        doc.add_picture(str(arch_img), width=Inches(6.6))
-        p_cap = doc.add_paragraph("Figure 1.0: End-to-end Enterprise Knowledge Navigator layered architecture: Frontend SPA, FastAPI ASGI Gateway, Authentication & RBAC, Hybrid Retrieval Engine (TF-IDF + BM25 + RRF), NetworkX GraphRAG, and SQLite Database.")
-        p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_cap.runs[0].font.size = Pt(8.5)
-        p_cap.runs[0].font.italic = True
-        doc.add_paragraph()
-
-    doc.add_page_break()
-
-    # =========================================================================
+def add_section_a_screenshots(doc):
+# =========================================================================
     # SECTION A: PUBLIC LANDING & AUTHENTICATION PORTAL
     # =========================================================================
     add_heading_1(doc, "Section A — Public Landing Page & Authentication Portal")
@@ -535,7 +450,9 @@ def build_full_demonstration_guide():
 
     doc.add_page_break()
 
-    # =========================================================================
+    
+def add_section_b_screenshots(doc):
+# =========================================================================
     # SECTION B: ADMINISTRATOR WALKTHROUGH
     # =========================================================================
     add_heading_1(doc, "Section B — Administrator Login & Complete Platform Tour")
@@ -1578,7 +1495,9 @@ def build_full_demonstration_guide():
 
     doc.add_page_break()
 
-    # =========================================================================
+    
+def add_section_c_screenshots(doc):
+# =========================================================================
     # SECTION C: KNOWLEDGE WORKER WALKTHROUGH
     # =========================================================================
     add_heading_1(doc, "Section C — Knowledge Worker Login & Role-Isolated Experience")
@@ -1725,7 +1644,9 @@ def build_full_demonstration_guide():
 
     doc.add_page_break()
 
-    # =========================================================================
+    
+def add_section_d_screenshots(doc):
+# =========================================================================
     # SECTION D: KNOWLEDGE ANALYST WALKTHROUGH
     # =========================================================================
     add_heading_1(doc, "Section D — Knowledge Analyst Login & Advanced Intelligence Tour")
@@ -1861,7 +1782,9 @@ def build_full_demonstration_guide():
 
     doc.add_page_break()
 
-    # =========================================================================
+    
+def add_section_e_speech(doc):
+# =========================================================================
     # SECTION E: MASTER DEMONSTRATION CHECKLIST & ORAL DEFENSE SPEECH
     # =========================================================================
     add_heading_1(doc, "Section E — Master Live Demonstration Checklist & Oral Defense Script")
@@ -1907,7 +1830,9 @@ def build_full_demonstration_guide():
 
     doc.add_page_break()
 
-    # =========================================================================
+    
+def add_section_f_viva(doc):
+# =========================================================================
     # SECTION F: ACADEMIC VIVA VOCE EXAMINATION KIT (TOP 25 QUESTIONS & ANSWERS)
     # =========================================================================
     add_heading_1(doc, "Section F — Academic Viva Voce Examination Kit (Top 25 Questions)")
@@ -2020,6 +1945,100 @@ def build_full_demonstration_guide():
         add_heading_3(doc, q_title)
         add_body(doc, a_text)
         doc.add_paragraph()
+
+    
+def build_full_demonstration_guide():
+    doc = Document()
+
+    # Configure Margins
+    for s in doc.sections:
+        s.top_margin = Inches(0.8)
+        s.bottom_margin = Inches(0.8)
+        s.left_margin = Inches(0.8)
+        s.right_margin = Inches(0.8)
+
+    # =========================================================================
+    # COVER PAGE
+    # =========================================================================
+    p_title = doc.add_paragraph()
+    p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_title.paragraph_format.space_before = Pt(64)
+    p_title.paragraph_format.space_after = Pt(8)
+    r_t = p_title.add_run("Enterprise Knowledge Navigator")
+    r_t.font.name = "Segoe UI"
+    r_t.font.size = Pt(28)
+    r_t.font.bold = True
+    r_t.font.color.rgb = COLOR_PRIMARY
+
+    p_sub = doc.add_paragraph()
+    p_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_sub.paragraph_format.space_after = Pt(16)
+    r_sub = p_sub.add_run("Enterprise Semantic Retrieval, GraphRAG & Institutional Intelligence Platform\nComplete Live Website Demonstration, Code-Grounded Feature Walkthrough, and Oral Examination Defense Guide")
+    r_sub.font.name = "Segoe UI"
+    r_sub.font.size = Pt(12)
+    r_sub.font.color.rgb = COLOR_SECONDARY
+
+    # Divider
+    p_div = doc.add_paragraph()
+    p_div.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_div.paragraph_format.space_after = Pt(28)
+    r_div = p_div.add_run("―" * 44)
+    r_div.font.color.rgb = COLOR_MUTED
+
+    # Metadata Table
+    meta_headers = ["Project Specification Dimension", "Verified Implementation Details"]
+    meta_rows = [
+        ["Project Title", "Enterprise Knowledge Navigator"],
+        ["Subtitle & Scope", "Grounded GraphRAG, Hybrid Semantic Retrieval & Institutional Governance"],
+        ["Repository Reference", "https://github.com/shweeta1015/enterprise-knowledge-navigator (Branch: main)"],
+        ["Target Roles Demonstrated", "1. Senior Administrator | 2. Knowledge Worker | 3. Knowledge Analyst"],
+        ["Verification Standard", "100% Passed (63 Pytest Automated Tests & 29 Pre-Flight System Checks)"],
+        ["Deployment Architecture", "Localhost Zero-Key Deterministic Extractive RAG (http://127.0.0.1:8000)"],
+        ["Frontend Tech Stack", "Modern Semantic HTML5, Vanilla ES6+ SPA Architecture, CSS Grid, D3.js v7"],
+        ["Backend Tech Stack", "FastAPI (Python 3.14 ASGI), Uvicorn, SQLite3, Scikit-Learn TF-IDF, NetworkX GraphRAG"],
+        ["Document Classification", "Academic Capstone Project Demonstration Manual & Viva Voce Kit"],
+        ["Documentation Timestamp", "Academic Year 2026-2027 / Verified Live on Localhost"]
+    ]
+    create_styled_table(doc, meta_headers, meta_rows, col_widths=[2.4, 4.4])
+
+    doc.add_page_break()
+
+    # =========================================================================
+    # TABLE OF CONTENTS & ARCHITECTURE OVERVIEW
+    # =========================================================================
+    add_heading_1(doc, "Demonstration Manual Table of Contents & Roadmap")
+    add_body(doc, "This document serves as the official, comprehensive demonstration guide and oral defense manual for the Enterprise Knowledge Navigator platform. It presents all 31 genuine screenshots captured directly from the live application running on localhost:8000, accompanied by code-grounded element-by-element explanations, step-by-step instructions, and exact speaking scripts.")
+
+    toc_headers = ["Section", "Scope & Coverage", "Target Role & Verified State"]
+    toc_rows = [
+        ["Section A", "Public Landing Page, Login Portal, Self-Service Password Recovery", "Public / Unauthenticated & OAuth2 Token Gate"],
+        ["Section B", "Administrator Tour (19 Views/Modals: Dashboard, Documents, Preview, Search, Assistant, Collections, Saved, Graph, Evaluation, Users, Provision Modal, Roles, Custom Role Modal, Reports, Audit, System, Notifications, Profile)", "Senior Administrator (Full Governance & Telemetry)"],
+        ["Section C", "Knowledge Worker Tour (5 Views: Scoped Dashboard, Document Hub, Grounded Assistant, Collections, RBAC Navigation Isolation)", "Knowledge Worker (Department-Scoped Access)"],
+        ["Section D", "Knowledge Analyst Tour (4 Views: Analytical Dashboard, Co-Occurrence Knowledge Graph, IR Benchmarks, Compliance Export)", "Knowledge Analyst (GraphRAG & Quantitative IR)"],
+        ["Section E", "Master Live Demonstration Checklist & Oral Defense Speech", "All Three Roles (5-Minute Sequential Script)"],
+        ["Section F", "Academic Viva Voce Examination Kit (25 Questions & Model Answers)", "Technical Examination Preparation"]
+    ]
+    create_styled_table(doc, toc_headers, toc_rows, col_widths=[1.2, 4.0, 1.6])
+
+    # Overall Architecture Diagram
+    arch_img = DIAGRAM_DIR / "arch_overall.png"
+    if arch_img.exists():
+        add_heading_2(doc, "System Architecture Foundation")
+        doc.add_picture(str(arch_img), width=Inches(6.6))
+        p_cap = doc.add_paragraph("Figure 1.0: End-to-end Enterprise Knowledge Navigator layered architecture: Frontend SPA, FastAPI ASGI Gateway, Authentication & RBAC, Hybrid Retrieval Engine (TF-IDF + BM25 + RRF), NetworkX GraphRAG, and SQLite Database.")
+        p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_cap.runs[0].font.size = Pt(8.5)
+        p_cap.runs[0].font.italic = True
+        doc.add_paragraph()
+
+    doc.add_page_break()
+
+    add_section_a_screenshots(doc)
+    add_section_b_screenshots(doc)
+    add_section_c_screenshots(doc)
+    add_section_d_screenshots(doc)
+    add_section_e_speech(doc)
+    add_section_f_viva(doc)
 
     # =========================================================================
     # SAVE DOCUMENT IN PLACE

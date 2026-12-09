@@ -1,5 +1,6 @@
 """
-Pydantic Schemas for Document, Search, RAG, Graph, and Evaluation APIs.
+Pydantic Schemas for Document, Validation Agent, Search, RAG Agent, Graph,
+Agent Monitoring, and Scenario-Based Evaluation APIs.
 """
 
 from datetime import datetime
@@ -20,6 +21,9 @@ class DocumentItem(BaseModel):
     owner_id: Optional[str] = None
     access_level: Optional[str] = "internal"
     allowed_roles: Optional[str] = None
+    validation_status: Optional[str] = "accepted"
+    rejection_reason: Optional[str] = None
+    last_agent_run_id: Optional[str] = None
     created_at: datetime
     error_message: Optional[str] = None
 
@@ -35,6 +39,34 @@ class DocumentDetailResponse(BaseModel):
     document: DocumentItem
     chunks_preview: List[Dict[str, Any]]
     entities_sample: List[Dict[str, Any]]
+
+
+class ValidationReportResponse(BaseModel):
+    validation_id: str
+    agent_run_id: str
+    filename: str
+    file_type: str
+    file_size_bytes: int
+    page_count: int
+    extracted_content_availability: Dict[str, Any]
+    blank_page_detection: Dict[str, Any]
+    readability_result: Dict[str, Any]
+    duplicate_detection_result: Dict[str, Any]
+    content_quality_result: Dict[str, Any]
+    vlm_analysis_result: Dict[str, Any]
+    decision: str  # ACCEPT | REJECT | MANUAL_REVIEW
+    validation_status: str  # accepted | rejected | manual_review | failed
+    reason: str
+    duration_ms: float
+    trace_steps: List[Dict[str, Any]] = []
+    can_upload: bool = False
+
+
+class ConfirmUploadRequest(BaseModel):
+    validation_id: str
+    access_level: str = Field(default="internal")
+    allowed_roles: Optional[str] = None
+    review_override: bool = False
 
 
 # Search Schemas
@@ -54,6 +86,14 @@ class SearchResultItem(BaseModel):
     content: str
     score: float
     retrieval_mode: str
+    semantic_score: Optional[float] = None
+    keyword_score: Optional[float] = None
+    semantic_rank: Optional[int] = None
+    keyword_rank: Optional[int] = None
+    matched_terms: Optional[List[str]] = None
+    snippet: Optional[str] = None
+    section: Optional[str] = None
+    highlight_terms: Optional[List[str]] = None
 
 
 class SearchResponse(BaseModel):
@@ -63,7 +103,7 @@ class SearchResponse(BaseModel):
     results: List[SearchResultItem]
 
 
-# RAG Assistant Schemas
+# RAG Assistant & Retrieval Agent Schemas
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="Natural language question")
     enable_graphrag: bool = Field(default=True, description="Expand retrieval context using Knowledge Graph")
@@ -98,6 +138,10 @@ class AskResponse(BaseModel):
     unverified_claims_count: int = 0
     contradictions_detected: List[str] = []
     synthesis_engine: str = "extractive_verified"
+    agent_run_id: Optional[str] = None
+    agent_workflow: Optional[str] = "LangGraph RetrievalAnswerAgent"
+    evidence_verification: Dict[str, Any] = {}
+    trace_steps: List[Dict[str, Any]] = []
 
 
 # Graph Schemas
@@ -124,17 +168,50 @@ class GraphResponse(BaseModel):
     edges: List[GraphEdge]
 
 
-# Evaluation Schemas
-class EvalRunResponse(BaseModel):
+# Scenario-Based Evaluation Schemas
+class ScenarioEvalCaseItem(BaseModel):
+    id: str
+    test_case: str
+    input_question: str
+    expected_behaviour: str
+    actual_behaviour: str
+    status: str  # Pass | Fail
+    explanation: str
+    latency_ms: float = 0.0
+
+
+class ScenarioEvalRunResponse(BaseModel):
     run_id: str
-    query_count: int
-    precision_at_k: float
-    recall_at_k: float
-    mrr_score: float
-    groundedness_score: float
+    timestamp: str
+    total_cases: int
+    passed_cases: int
+    failed_cases: int
+    pass_rate: float
     average_latency_ms: float
-    k_depth: int
-    total_indexed_chunks: int
+    cases: List[ScenarioEvalCaseItem]
+
+
+# Agent Activity Schemas
+class AgentExecutionItem(BaseModel):
+    run_id: str
+    agent_name: str
+    workflow_type: str
+    status: str
+    current_step: str
+    steps: List[Dict[str, Any]]
+    input_summary: Optional[str] = None
+    decision_or_outcome: Optional[str] = None
+    error_details: Optional[str] = None
+    user_role: Optional[str] = None
+    document_id: Optional[str] = None
+    duration_ms: float = 0.0
+    created_at: Optional[str] = None
+    completed_at: Optional[str] = None
+
+
+class AgentActivityResponse(BaseModel):
+    total_runs: int
+    runs: List[AgentExecutionItem]
 
 
 class DashboardMetricsResponse(BaseModel):
@@ -144,6 +221,9 @@ class DashboardMetricsResponse(BaseModel):
     total_entities: int
     total_relations: int
     storage_size_bytes: int
-    latest_precision: Optional[float] = None
-    latest_mrr: Optional[float] = None
+    latest_scenario_pass_rate: Optional[float] = None
+    latest_eval_passed_cases: Optional[int] = None
+    latest_eval_total_cases: Optional[int] = None
+    agent_runs_count: int = 0
     system_status: str
+    total_users: Optional[int] = None

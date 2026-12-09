@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     BASE_DIR: Path = Path(__file__).resolve().parent.parent.parent.parent
     DATA_DIR: Path = BASE_DIR / "data"
     RAW_DOCS_DIR: Path = BASE_DIR / "data" / "raw"
+    TEMP_UPLOADS_DIR: Path = BASE_DIR / "data" / "temp_uploads"
     PROCESSED_DOCS_DIR: Path = BASE_DIR / "data" / "processed"
     VECTOR_STORE_DIR: Path = BASE_DIR / "data" / "vector_store"
     GRAPH_STORE_DIR: Path = BASE_DIR / "data" / "graph_store"
@@ -47,9 +48,13 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite:///./data/knowledge_navigator.db"
 
-    # AI Model Providers
+    # AI Model Providers & VLM Configuration
     LLM_PROVIDER: str = "groq"
     LLM_MODEL: str = "llama-3.3-70b-versatile"
+    VLM_PROVIDER: str = "gemini"
+    VLM_MODEL: str = "gemini-2.5-flash"
+    VLM_TIMEOUT_SECONDS: float = 20.0
+    AGENT_TIMEOUT_SECONDS: float = 30.0
     EMBEDDING_PROVIDER: str = "huggingface"
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -136,6 +141,7 @@ class Settings(BaseSettings):
             self.DATA_DIR = (self.BASE_DIR / self.DATA_DIR).resolve()
 
         self.RAW_DOCS_DIR = self.DATA_DIR / "raw"
+        self.TEMP_UPLOADS_DIR = self.DATA_DIR / "temp_uploads"
         self.PROCESSED_DOCS_DIR = self.DATA_DIR / "processed"
         self.VECTOR_STORE_DIR = self.DATA_DIR / "vector_store"
         self.GRAPH_STORE_DIR = self.DATA_DIR / "graph_store"
@@ -154,6 +160,7 @@ class Settings(BaseSettings):
         for path in [
             self.DATA_DIR,
             self.RAW_DOCS_DIR,
+            self.TEMP_UPLOADS_DIR,
             self.PROCESSED_DOCS_DIR,
             self.VECTOR_STORE_DIR,
             self.GRAPH_STORE_DIR,

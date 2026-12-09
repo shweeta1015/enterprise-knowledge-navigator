@@ -339,15 +339,16 @@ def test_document_deletion_cascading_cleanup():
 # ============================================================================
 
 def test_evaluation_run_and_history_persistence():
-    """Verify evaluation benchmark execution and persistence in SQLite."""
-    res = client.post(f"{settings.API_V1_STR}/navigator/evaluate/run?k=3")
+    """Verify scenario-based evaluation execution and persistence in SQLite."""
+    res = client.post(f"{settings.API_V1_STR}/navigator/evaluate/scenarios")
     assert res.status_code == 200
     data = res.json()
-    assert "precision_at_k" in data
-    assert "recall_at_k" in data
-    assert "mrr_score" in data
-    assert "groundedness_score" in data
+    assert "total_cases" in data
+    assert "passed_cases" in data
+    assert "pass_rate" in data
+    assert "cases" in data
     assert "average_latency_ms" in data
+    assert data["total_cases"] >= 10
     assert data["average_latency_ms"] > 0
 
     # Verify history

@@ -255,9 +255,9 @@
 
         <div class="feature-card">
           <div class="feature-icon-box">📈</div>
-          <h3>Quantitative Evaluation Suite</h3>
-          <p>Continuously benchmarks Precision@K, Recall@K, Mean Reciprocal Rank (MRR), groundedness, and retrieval latency with persistent run logs in SQLite.</p>
-          <span class="feature-badge">Benchmarked Quality</span>
+          <h3>Scenario-Based Evaluation Suite</h3>
+          <p>Continuously validates answer accuracy, document & page citations, abstention safety, RBAC isolation, and evidence verification via LangGraph agent scenarios.</p>
+          <span class="feature-badge">LangGraph Validated</span>
         </div>
       </div>
     </section>
@@ -818,6 +818,12 @@
           <span>Analytics & Evaluation</span>
         </a>
 
+        <!-- All roles (scoped telemetry) -->
+        <a href="#agents" class="nav-item" data-view="agents">
+          <span class="icon">🤖</span>
+          <span>Agent Activity</span>
+        </a>
+
         <!-- Worker & Admin -->
         <a href="#collections" class="nav-item role-item-worker" data-view="collections">
           <span class="icon">🗂️</span>
@@ -988,40 +994,6 @@
                 <span class="badge-tag tag-success">Tamper-Evident</span>
               </div>
             </div>
-
-            <!-- Admin Fast Telemetry & Shortcut Hub -->
-            <div class="card" style="margin-bottom: 1.5rem; background: linear-gradient(180deg, #FFFFFF 0%, #F8F9FF 100%);">
-              <div class="card-title-group">
-                <div>
-                  <h3 style="display: flex; align-items: center; gap: 0.5rem;">
-                    <span>⚙️</span> <span>Administrator Operations & Telemetry Hub</span>
-                  </h3>
-                  <p class="subtitle">Direct governance shortcuts, platform diagnostics, and active service health</p>
-                </div>
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 0.5rem;">
-                <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('users')">
-                  <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">👥</div>
-                  <strong>User Governance</strong>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Manage accounts, assign roles, reset passwords</div>
-                </div>
-                <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('roles')">
-                  <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">🛡️</div>
-                  <strong>Role Management</strong>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Create custom roles and fine-tune capabilities</div>
-                </div>
-                <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('audit')">
-                  <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">📜</div>
-                  <strong>Audit Trail</strong>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Inspect tamper-evident operational logs</div>
-                </div>
-                <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('system')">
-                  <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">⚡</div>
-                  <strong>System Health</strong>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Live probes, storage and vector persistence</div>
-                </div>
-              </div>
-            </div>
           </div>
 
           <!-- ANALYST DASHBOARD CONTAINER (Knowledge Analyst) -->
@@ -1038,14 +1010,14 @@
                 <span class="subtitle">Multi-Hop Traversal</span>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Precision@K</span>
-                <span class="stat-value" id="analystDashPrecision">—</span>
-                <span class="badge-tag tag-success" id="analystDashMrr">MRR: —</span>
+                <span class="stat-label">Scenario Pass Rate</span>
+                <span class="stat-value" id="analystDashScenarioRate">—</span>
+                <span class="badge-tag tag-success" id="analystDashScenarioCount">0 / 10 Passed</span>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Grounded Accuracy</span>
-                <span class="stat-value" id="analystDashGroundedness">98.5%</span>
-                <span class="badge-tag tag-secondary">Page Verified</span>
+                <span class="stat-label">Agent Executions</span>
+                <span class="stat-value" id="analystDashAgentRuns">0</span>
+                <span class="badge-tag tag-secondary">LangGraph Active</span>
               </div>
             </div>
 
@@ -1098,9 +1070,9 @@
                 <span class="badge-tag tag-secondary" id="dashTotalRelations">0 Relations</span>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Mean Precision@K</span>
-                <span class="stat-value" id="dashPrecision">—</span>
-                <span class="badge-tag tag-success" id="dashMrr">MRR: —</span>
+                <span class="stat-label">Scenario Pass Rate</span>
+                <span class="stat-value" id="dashScenarioRate">—</span>
+                <span class="badge-tag tag-success" id="dashScenarioBadge">LangGraph Verified</span>
               </div>
             </div>
 
@@ -1212,6 +1184,16 @@
                   </div>
                 </div>
                 <div id="chatAnswerText" style="white-space: pre-wrap; font-size: 0.95rem; line-height: 1.6; margin-top: 0.75rem;"></div>
+
+                <!-- LangGraph Evidence Verification Panel -->
+                <div id="chatEvidencePanel" style="display: none; margin-top: 1rem; padding: 0.75rem 1rem; background: #f8fafc; border: 1px solid var(--border-color); border-radius: 8px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                    <strong style="font-size: 0.8rem; color: var(--primary); text-transform: uppercase;">🛡️ LangGraph Evidence Verification & Agent Trace</strong>
+                    <button type="button" class="btn btn-outline btn-sm" id="toggleChatAgentTraceBtn" style="font-size: 0.75rem; padding: 0.15rem 0.55rem;">▼ View Agent Steps</button>
+                  </div>
+                  <div id="chatVerificationChecks" style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.5rem;"></div>
+                  <div id="chatAgentTraceBox" style="display: none; margin-top: 0.65rem; border-top: 1px dashed var(--border-color); padding-top: 0.5rem; font-size: 0.8rem;"></div>
+                </div>
                 
                 <div style="margin-top: 1.25rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
                   <strong style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase;">Source Citations:</strong>
@@ -1229,19 +1211,19 @@
 
 
         <!-- =================================================================== -->
-        <!-- VIEW 3: DOCUMENT LIBRARY (Admin & Worker)                           -->
+        <!-- VIEW 3: DOCUMENT LIBRARY & VALIDATION AGENT (Admin & Worker)        -->
         <!-- =================================================================== -->
         <section id="view-documents" class="app-view">
           <div class="card">
             <div class="card-title-group">
               <div>
                 <h3>Upload Enterprise Documents</h3>
-                <p class="subtitle">Supports PDF, DOCX, and TXT files (up to 25 MB). Automatic extraction, chunking, vector indexing & entity extraction.</p>
+                <p class="subtitle">Supports PDF, DOCX, and TXT files (up to 25 MB). Every file is inspected by our LangGraph Document Validation Agent before indexing.</p>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;">
                   <span class="badge-tag tag-primary" style="font-size: 0.75rem;">Supported: PDF, DOCX, TXT</span>
                   <span class="badge-tag tag-secondary" style="font-size: 0.75rem;">Max Size: 25 MB</span>
-                  <span style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 12px; background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;">
-                    ℹ️ <strong>OCR Engine Notice:</strong> Native digital text stream extraction active. Scanned/image-only PDFs require OCR pre-processing.
+                  <span style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 12px; background: #EEF2FF; color: #3730A3; border: 1px solid #C7D2FE;">
+                    🤖 <strong>Agent Validation Active:</strong> Native extraction + Vision-Language Model (VLM) inspection for visual/image PDFs (No legacy OCR).
                   </span>
                 </div>
               </div>
@@ -1250,9 +1232,75 @@
               <span class="dropzone-icon">📄</span>
               <div>
                 <strong>Click to choose a document</strong> or drag and drop here
-                <p class="subtitle">PDF, DOCX, TXT files (Max 25 MB)</p>
+                <p class="subtitle">Select a PDF, DOCX, or TXT file to inspect and validate before indexing</p>
               </div>
               <input type="file" id="fileUploadInput" accept=".pdf,.docx,.txt" style="display: none;" />
+            </div>
+
+            <!-- Step 1: Selected File Staging & Access Control Configuration -->
+            <div id="selectedFileCard" style="display: none; margin-top: 1.15rem; padding: 1rem 1.15rem; background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm);">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                <div>
+                  <div style="font-size: 0.78rem; text-transform: uppercase; font-weight: 700; color: var(--primary); letter-spacing: 0.4px;">Step 1: Selected File Ready for Validation</div>
+                  <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-top: 0.2rem;" id="stagedFileName">document.pdf</div>
+                  <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; font-size: 0.82rem; color: var(--text-muted);">
+                    <span class="badge-tag tag-primary" id="stagedFileFormat">PDF</span>
+                    <span id="stagedFileSize">0 KB</span>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary" id="validateDocBtn">🔍 Validate Document</button>
+                  <button type="button" class="btn btn-secondary" id="clearSelectedFileBtn">✕ Choose Another</button>
+                </div>
+              </div>
+
+              <div style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid var(--border-light); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem;">
+                <div>
+                  <label class="form-label" style="font-size: 0.8rem;">Access Level</label>
+                  <select id="uploadAccessLevelSelect" class="select-input" style="padding: 0.45rem 0.7rem; font-size: 0.85rem;">
+                    <option value="internal" selected>Internal (All Authorized Employees)</option>
+                    <option value="public">Public (Open Access)</option>
+                    <option value="confidential">Confidential (Role-Restricted)</option>
+                    <option value="restricted">Restricted (Explicit Roles Only)</option>
+                  </select>
+                </div>
+                <div id="uploadAllowedRolesGroup" style="display: none;">
+                  <label class="form-label" style="font-size: 0.8rem;">Allowed Roles (for Confidential / Restricted)</label>
+                  <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; padding-top: 0.35rem; font-size: 0.85rem;">
+                    <label class="checkbox-label"><input type="checkbox" name="uploadAllowedRole" value="admin" checked /> <span>Admin</span></label>
+                    <label class="checkbox-label"><input type="checkbox" name="uploadAllowedRole" value="knowledge_worker" /> <span>Knowledge Worker</span></label>
+                    <label class="checkbox-label"><input type="checkbox" name="uploadAllowedRole" value="analyst" /> <span>Analyst</span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Validation Agent Structured Result Card -->
+            <div id="validationResultCard" style="display: none; margin-top: 1.15rem; padding: 1.15rem; background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                  <span style="font-size: 1.15rem;">🤖</span>
+                  <strong style="font-size: 0.95rem; color: var(--text-main);">Document Validation Agent Result</strong>
+                  <span class="badge-tag" id="valStatusBadge">Validated</span>
+                </div>
+                <span style="font-size: 0.78rem; color: var(--text-muted);" id="valDurationLabel"></span>
+              </div>
+
+              <div id="valDecisionBanner" style="padding: 0.75rem 0.9rem; border-radius: 6px; margin-bottom: 0.85rem; font-size: 0.88rem; font-weight: 500;"></div>
+
+              <div id="valChecksGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.6rem; margin-bottom: 0.85rem; font-size: 0.8rem;"></div>
+
+              <div style="margin-bottom: 0.75rem;">
+                <button type="button" class="btn btn-sm btn-secondary" id="toggleValTraceBtn" style="font-size: 0.78rem;">▼ View LangGraph Execution Steps</button>
+                <div id="valTraceDetails" style="display: none; margin-top: 0.5rem; padding: 0.75rem; background: #ffffff; border: 1px dashed var(--border-color); border-radius: 6px; font-size: 0.8rem;"></div>
+              </div>
+
+              <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+                <button type="button" class="btn btn-primary" id="confirmUploadBtn" style="display: none;">✅ Confirm Upload &amp; Index</button>
+                <button type="button" class="btn btn-primary" id="adminApproveUploadBtn" style="display: none;">🛡️ Admin Approve &amp; Index</button>
+                <button type="button" class="btn btn-outline" id="discardStagedBtn" style="display: none;">✕ Discard File</button>
+                <span id="valActionNotice" style="font-size: 0.82rem; color: var(--text-muted);"></span>
+              </div>
             </div>
 
             <!-- Ingestion Pipeline Stage Progress Bar -->
@@ -1427,46 +1475,68 @@
 
 
         <!-- =================================================================== -->
-        <!-- VIEW 6: ANALYTICS & QUALITY EVALUATION (Admin & Analyst)            -->
+        <!-- VIEW 6: SCENARIO-BASED EVALUATION SUITE (Admin & Analyst)           -->
         <!-- =================================================================== -->
         <section id="view-evaluation" class="app-view">
           <div class="card">
             <div class="card-title-group">
               <div>
-                <h3>Retrieval & Grounding Quality Benchmark</h3>
-                <p class="subtitle">Evaluates Precision@K, Recall@K, Mean Reciprocal Rank (MRR), and retrieval latency across test suites.</p>
+                <h3>Scenario-Based Evaluation &amp; Agent Verification Suite</h3>
+                <p class="subtitle">Executes practical end-to-end retrieval, citation, abstention, evidence verification, and RBAC security scenarios.</p>
               </div>
-              <button id="runEvalSuiteBtn" class="btn btn-primary">Run Evaluation Suite</button>
+              <button id="runEvalSuiteBtn" class="btn btn-primary">▶ Run Scenario Evaluation</button>
             </div>
             <div class="metric-summary-grid">
               <div class="metric-card">
-                <div class="num" id="evalPrecisionVal">—</div>
-                <div class="label">Precision@3</div>
+                <div class="num" id="evalPassedVal">—</div>
+                <div class="label">Scenarios Passed</div>
               </div>
               <div class="metric-card">
-                <div class="num" id="evalRecallVal">—</div>
-                <div class="label">Recall@3</div>
+                <div class="num" id="evalPassRateVal">—</div>
+                <div class="label">Scenario Pass Rate</div>
               </div>
               <div class="metric-card">
-                <div class="num" id="evalMrrVal">—</div>
-                <div class="label">Mean Reciprocal Rank</div>
+                <div class="num" id="evalFailedVal">—</div>
+                <div class="label">Failed Scenarios</div>
               </div>
               <div class="metric-card">
                 <div class="num" id="evalLatencyVal">—</div>
                 <div class="label">Avg Latency (ms)</div>
               </div>
-              <div class="metric-card">
-                <div class="num" id="evalGroundednessVal">—</div>
-                <div class="label">Groundedness Score</div>
+            </div>
+          </div>
+
+          <div class="card" id="scenarioResultsCard" style="margin-bottom: 1.5rem;">
+            <div class="card-title-group">
+              <div>
+                <h3>Scenario Execution Results</h3>
+                <p class="subtitle" id="scenarioResultsSubtitle">Click "Run Scenario Evaluation" to execute live checks across all 10 verification scenarios.</p>
               </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Test Case</th>
+                    <th>Input Question</th>
+                    <th>Expected Behaviour</th>
+                    <th>Actual Behaviour</th>
+                    <th>Result</th>
+                    <th>Explanation</th>
+                  </tr>
+                </thead>
+                <tbody id="scenarioCasesTableBody">
+                  <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No active scenario run displayed yet. Click "Run Scenario Evaluation" above or view persisted history below.</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
           <div class="card">
             <div class="card-title-group">
               <div>
-                <h3>Evaluation Run History</h3>
-                <p class="subtitle">Persisted benchmark outcomes stored in SQLite</p>
+                <h3>Scenario Evaluation Run History</h3>
+                <p class="subtitle">Persisted practical evaluation runs stored in SQLite</p>
               </div>
               <button class="btn btn-secondary btn-sm" id="reloadEvalBtn">Refresh History</button>
             </div>
@@ -1476,15 +1546,76 @@
                   <tr>
                     <th>Run ID</th>
                     <th>Timestamp</th>
-                    <th>Queries</th>
-                    <th>Precision@K</th>
-                    <th>Recall@K</th>
-                    <th>MRR</th>
-                    <th>Latency</th>
+                    <th>Scenarios</th>
+                    <th>Passed</th>
+                    <th>Failed</th>
+                    <th>Pass Rate</th>
+                    <th>Avg Latency</th>
                   </tr>
                 </thead>
                 <tbody id="evalHistoryTableBody">
-                  <tr><td colspan="7" style="text-align: center;">No evaluation runs yet. Click "Run Evaluation Suite" above.</td></tr>
+                  <tr><td colspan="7" style="text-align: center;">Loading scenario evaluation history...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- =================================================================== -->
+        <!-- VIEW 6B: AGENT EXECUTION MONITORING (LangGraph Activity)            -->
+        <!-- =================================================================== -->
+        <section id="view-agents" class="app-view">
+          <div class="card">
+            <div class="card-title-group">
+              <div>
+                <h3>LangGraph Agent Execution Monitoring</h3>
+                <p class="subtitle">Real-time execution traces, workflow decisions, and node transitions for Document Validation and Retrieval &amp; Answer Agents.</p>
+              </div>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <select id="agentWorkflowFilter" class="select-input" style="font-size: 0.85rem; padding: 0.35rem 0.7rem; width: 210px;">
+                  <option value="">All Agents</option>
+                  <option value="document_validation">Document Validation Agent</option>
+                  <option value="retrieval_answer">Retrieval &amp; Answer Agent</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" id="reloadAgentsBtn">⟳ Refresh Activity</button>
+              </div>
+            </div>
+
+            <div class="metric-summary-grid" style="margin-bottom: 1.25rem;">
+              <div class="metric-card">
+                <div class="num" id="agentTotalRunsVal">0</div>
+                <div class="label">Recorded Agent Runs</div>
+              </div>
+              <div class="metric-card">
+                <div class="num" id="agentValidationRunsVal">0</div>
+                <div class="label">Validation Agent Runs</div>
+              </div>
+              <div class="metric-card">
+                <div class="num" id="agentRetrievalRunsVal">0</div>
+                <div class="label">Retrieval &amp; Answer Runs</div>
+              </div>
+              <div class="metric-card">
+                <div class="num" id="agentFailureRunsVal">0</div>
+                <div class="label">Rejections / Abstentions</div>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Agent Name</th>
+                    <th>Status</th>
+                    <th>Current / Final Step</th>
+                    <th>Summary</th>
+                    <th>Decision / Outcome</th>
+                    <th>Duration</th>
+                    <th>Trace</th>
+                  </tr>
+                </thead>
+                <tbody id="agentActivityTableBody">
+                  <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Loading agent execution activity...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1933,12 +2064,12 @@
                 </div>
               </div>
 
-              <!-- Export Card 2: Evaluation Benchmarks -->
+              <!-- Export Card 2: Scenario-Based Evaluation Reports -->
               <div class="export-card">
                 <div class="export-icon">📈</div>
                 <div class="export-content">
-                  <h4>Quantitative Evaluation Benchmarks</h4>
-                  <p class="subtitle">Historical records of Precision@K, Recall@K, MRR, groundedness, and retrieval latency.</p>
+                  <h4>Scenario-Based Evaluation Reports</h4>
+                  <p class="subtitle">Historical records of practical scenario pass rates, citation checks, abstention safety, and latency.</p>
                   <div class="export-btn-group">
                     <button class="btn btn-primary btn-sm" id="exportEvalCsvBtn">📥 Export CSV</button>
                     <button class="btn btn-outline btn-sm" id="exportEvalJsonBtn">📥 Export JSON</button>
@@ -2110,7 +2241,7 @@
                 </label>
                 <label class="checkbox-label" style="font-size: 0.85rem;">
                   <input type="checkbox" name="rolePerm" value="evaluation" />
-                  <span><strong>Evaluation Suite</strong> (Precision@K, Recall@K, MRR)</span>
+                  <span><strong>Scenario Evaluation</strong> (Answer, citation, abstention &amp; RBAC scenarios)</span>
                 </label>
                 <label class="checkbox-label" style="font-size: 0.85rem;">
                   <input type="checkbox" name="rolePerm" value="export_center" />

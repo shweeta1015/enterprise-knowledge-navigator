@@ -35,6 +35,8 @@ wheels/
 # Data & Storage
 data/raw/*
 !data/raw/.gitkeep
+data/temp_uploads/*
+!data/temp_uploads/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
 data/vector_store/*

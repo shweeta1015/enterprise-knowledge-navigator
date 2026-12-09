@@ -41,13 +41,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const viewTitles = {
     dashboard: { title: "Executive Dashboard", subtitle: "Enterprise Knowledge Discovery & Grounded Retrieval System" },
     assistant: { title: "Search & Ask AI", subtitle: "Factual Retrieval-Augmented Generation & GraphRAG Synthesis" },
-    documents: { title: "Document Library & Ingestion", subtitle: "Multi-Format Enterprise File Processing & Extraction Pipeline" },
+    documents: { title: "Document Library & Validation Agent", subtitle: "LangGraph Validation, VLM Visual Inspection & Indexing Pipeline" },
     collections: { title: "Collections & Folders", subtitle: "Department, Project & Security Domain Document Categorization" },
     search: { title: "Hybrid Search & Retrieval", subtitle: "Multi-Mode Vector Similarity & Lexical Keyword Search" },
     saved: { title: "Saved Insights & Bookmarks", subtitle: "Bookmarked Answers, Citations, Annotations & Knowledge Snippets" },
     history: { title: "Search History & Telemetry", subtitle: "Chronological Search Audit Trail & Retrieved Document Chunks" },
     graph: { title: "Enterprise Knowledge Graph", subtitle: "Interactive Semantic Entity & Relationship Topology" },
-    evaluation: { title: "Quality Evaluation & Benchmarks", subtitle: "Quantitative Precision@K, MRR, Grounding & Latency Telemetry" },
+    evaluation: { title: "Scenario-Based Evaluation", subtitle: "Practical Retrieval, Citation, Abstention & RBAC Scenario Verification" },
+    agents: { title: "Agent Execution Monitoring", subtitle: "Live LangGraph Workflows for Document Validation & Grounded Retrieval" },
     reports: { title: "Reports & Data Export Center", subtitle: "Export Document Registry, Evaluation Benchmarks & Operational Logs" },
     users: { title: "User Management & Access Control", subtitle: "Provision Accounts, Assign Roles & Review Active Sessions" },
     roles: { title: "Roles & Permissions Matrix", subtitle: "Fine-Grained Capability & Access Control Rules" },
@@ -1170,6 +1171,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (viewName === 'saved' || viewName === 'history') loadSavedData();
     if (viewName === 'graph') loadKnowledgeGraph();
     if (viewName === 'evaluation') loadEvaluationHistory();
+    if (viewName === 'agents') loadAgentActivity();
     if (viewName === 'reports') loadReportsData();
     if (viewName === 'users') loadUsersTable();
     if (viewName === 'roles') {
@@ -1215,21 +1217,23 @@ document.addEventListener('DOMContentLoaded', () => {
         setTxt('adminDashTotalDocs', data.total_documents);
         setTxt('adminDashIndexedDocs', `${data.indexed_documents} Indexed`);
         setTxt('adminDashTotalChunks', data.total_chunks);
+        if (data.total_users !== undefined && data.total_users !== null) {
+          setTxt('adminDashTotalUsers', data.total_users);
+        }
 
         // Analyst Overview Elements
         setTxt('analystDashEntities', data.total_entities);
         setTxt('analystDashRelations', `${data.total_relations} Relations`);
 
-        if (data.latest_precision !== null) {
-          const pStr = `${(data.latest_precision * 100).toFixed(1)}%`;
-          setTxt('dashPrecision', pStr);
-          setTxt('analystDashPrecision', pStr);
+        if (data.latest_scenario_pass_rate !== null && data.latest_scenario_pass_rate !== undefined) {
+          const pStr = `${(data.latest_scenario_pass_rate * 100).toFixed(0)}%`;
+          setTxt('dashScenarioRate', pStr);
+          setTxt('analystDashScenarioRate', pStr);
+          const countStr = `${data.latest_eval_passed_cases || 0} / ${data.latest_eval_total_cases || 10} Passed`;
+          setTxt('dashScenarioBadge', countStr);
+          setTxt('analystDashScenarioCount', countStr);
         }
-        if (data.latest_mrr !== null) {
-          const mStr = `MRR: ${data.latest_mrr.toFixed(3)}`;
-          setTxt('dashMrr', mStr);
-          setTxt('analystDashMrr', mStr);
-        }
+        setTxt('analystDashAgentRuns', data.agent_runs_count || 0);
       }
 
       // Enrich admin telemetry
@@ -1460,6 +1464,52 @@ document.addEventListener('DOMContentLoaded', () => {
 
         chatAnswerText.innerHTML = renderMarkdown(data.answer);
 
+        const chatEvidencePanel = document.getElementById('chatEvidencePanel');
+        const chatVerificationChecks = document.getElementById('chatVerificationChecks');
+        const chatAgentTraceBox = document.getElementById('chatAgentTraceBox');
+        const toggleChatAgentTraceBtn = document.getElementById('toggleChatAgentTraceBtn');
+        if (chatEvidencePanel && chatVerificationChecks) {
+          const checks = data.evidence_verification || {};
+          const traceSteps = data.trace_steps || [];
+          if (Object.keys(checks).length > 0 || traceSteps.length > 0) {
+            chatEvidencePanel.style.display = 'block';
+            const checkLabels = [
+              ['passages_relevant', 'Passages Relevant'],
+              ['evidence_supports_answer', 'Claims Grounded'],
+              ['no_unsupported_facts', 'Zero Unsupported Facts'],
+              ['citations_verified', 'Citations Verified'],
+              ['permissions_verified', 'RBAC Verified']
+            ];
+            chatVerificationChecks.innerHTML = checkLabels.map(([key, label]) => {
+              const ok = checks[key] === true;
+              const style = ok
+                ? 'background:#ecfdf5; color:#047857; border:1px solid #a7f3d0;'
+                : 'background:#fef3c7; color:#92400e; border:1px solid #fde68a;';
+              return `<span class="badge-tag" style="${style} font-size:0.74rem;">${ok ? '✓' : '•'} ${label}</span>`;
+            }).join('') + (data.agent_run_id ? `<span class="badge-tag tag-secondary" style="font-size:0.74rem;">Run: ${escapeHtml(data.agent_run_id)}</span>` : '');
+
+            if (chatAgentTraceBox) {
+              chatAgentTraceBox.style.display = 'none';
+              chatAgentTraceBox.innerHTML = traceSteps.map((st, i) => `
+                <div style="display:flex; justify-content:space-between; padding:0.25rem 0; border-bottom:1px solid #f1f5f9;">
+                  <span><strong>${i + 1}. ${escapeHtml(st.label || st.node)}</strong> — ${escapeHtml(st.detail || '')}</span>
+                  <span class="badge-tag tag-primary" style="font-size:0.7rem;">${escapeHtml(st.status || '')}</span>
+                </div>
+              `).join('');
+            }
+            if (toggleChatAgentTraceBtn && chatAgentTraceBox) {
+              toggleChatAgentTraceBtn.textContent = '▼ View Agent Steps';
+              toggleChatAgentTraceBtn.onclick = () => {
+                const hidden = chatAgentTraceBox.style.display === 'none';
+                chatAgentTraceBox.style.display = hidden ? 'block' : 'none';
+                toggleChatAgentTraceBtn.textContent = hidden ? '▲ Hide Agent Steps' : '▼ View Agent Steps';
+              };
+            }
+          } else {
+            chatEvidencePanel.style.display = 'none';
+          }
+        }
+
         if (data.sources && data.sources.length > 0) {
           chatCitationsList.innerHTML = data.sources.map(s => `
             <span class="citation-pill" onclick="window.openCitationPreview('${escapeHtml(s.filename)}', ${s.page_number})" title="Click to view extracted Page ${s.page_number} text. Verified database chunk.">
@@ -1556,6 +1606,60 @@ document.addEventListener('DOMContentLoaded', () => {
   const docStatusFilter = document.getElementById('docStatusFilter');
   const docFormatFilter = document.getElementById('docFormatFilter');
 
+  const selectedFileCard = document.getElementById('selectedFileCard');
+  const stagedFileName = document.getElementById('stagedFileName');
+  const stagedFileFormat = document.getElementById('stagedFileFormat');
+  const stagedFileSize = document.getElementById('stagedFileSize');
+  const validateDocBtn = document.getElementById('validateDocBtn');
+  const clearSelectedFileBtn = document.getElementById('clearSelectedFileBtn');
+  const uploadAccessLevelSelect = document.getElementById('uploadAccessLevelSelect');
+  const uploadAllowedRolesGroup = document.getElementById('uploadAllowedRolesGroup');
+  const validationResultCard = document.getElementById('validationResultCard');
+  const confirmUploadBtn = document.getElementById('confirmUploadBtn');
+  const adminApproveUploadBtn = document.getElementById('adminApproveUploadBtn');
+  const discardStagedBtn = document.getElementById('discardStagedBtn');
+
+  let stagedLocalFile = null;
+  let activeValidationSession = null;
+
+  if (uploadAccessLevelSelect && uploadAllowedRolesGroup) {
+    uploadAccessLevelSelect.addEventListener('change', () => {
+      const val = uploadAccessLevelSelect.value;
+      uploadAllowedRolesGroup.style.display = (val === 'confidential' || val === 'restricted') ? 'block' : 'none';
+    });
+  }
+
+  function resetStagedUploadUI() {
+    stagedLocalFile = null;
+    activeValidationSession = null;
+    if (fileInput) fileInput.value = '';
+    if (selectedFileCard) selectedFileCard.style.display = 'none';
+    if (validationResultCard) validationResultCard.style.display = 'none';
+    if (confirmUploadBtn) confirmUploadBtn.style.display = 'none';
+    if (adminApproveUploadBtn) adminApproveUploadBtn.style.display = 'none';
+    if (discardStagedBtn) discardStagedBtn.style.display = 'none';
+  }
+
+  function handleFileSelected(file) {
+    if (!file) return;
+    uploadFeedback.style.display = 'none';
+    if (validationResultCard) validationResultCard.style.display = 'none';
+    activeValidationSession = null;
+
+    stagedLocalFile = file;
+    const ext = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : 'UNKNOWN';
+    if (stagedFileName) stagedFileName.textContent = file.name;
+    if (stagedFileFormat) stagedFileFormat.textContent = ext;
+    if (stagedFileSize) stagedFileSize.textContent = file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${(file.size / 1024).toFixed(1)} KB (${file.size} bytes)`;
+    if (selectedFileCard) selectedFileCard.style.display = 'block';
+    if (validateDocBtn) {
+      validateDocBtn.disabled = false;
+      validateDocBtn.textContent = '🔍 Validate Document';
+    }
+  }
+
   if (dropzone && fileInput) {
     dropzone.addEventListener('click', () => fileInput.click());
     dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.style.borderColor = 'var(--primary)'; });
@@ -1563,37 +1667,181 @@ document.addEventListener('DOMContentLoaded', () => {
     dropzone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropzone.style.borderColor = 'var(--border-color)';
-      if (e.dataTransfer.files.length > 0) handleFileUpload(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files.length > 0) handleFileSelected(e.dataTransfer.files[0]);
     });
 
     fileInput.addEventListener('change', () => {
-      if (fileInput.files.length > 0) handleFileUpload(fileInput.files[0]);
+      if (fileInput.files.length > 0) handleFileSelected(fileInput.files[0]);
     });
   }
 
-  async function handleFileUpload(file) {
-    if (!file) return;
-    const allowed = ['.pdf', '.docx', '.txt'];
-    const ext = '.' + file.name.split('.').pop().toLowerCase();
-    if (!allowed.includes(ext)) {
-      uploadFeedback.style.display = 'block';
-      uploadFeedback.className = 'alert-box alert-error';
-      uploadFeedback.innerHTML = `Unsupported format "${escapeHtml(ext)}". Supported formats: PDF, DOCX, TXT.`;
-      return;
-    }
-    if (file.size === 0) {
-      uploadFeedback.style.display = 'block';
-      uploadFeedback.className = 'alert-box alert-error';
-      uploadFeedback.innerHTML = 'Selected file is empty (0 bytes). Please upload a file with content.';
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      uploadFeedback.style.display = 'block';
-      uploadFeedback.className = 'alert-box alert-error';
-      uploadFeedback.innerHTML = `File size (${(file.size / (1024*1024)).toFixed(1)} MB) exceeds 25 MB enterprise limit.`;
-      return;
+  if (clearSelectedFileBtn) {
+    clearSelectedFileBtn.addEventListener('click', async () => {
+      if (activeValidationSession && activeValidationSession.validation_id) {
+        try {
+          await fetch(`/api/v1/navigator/documents/${activeValidationSession.validation_id}/discard`, {
+            method: 'POST',
+            headers: getAuthHeaders()
+          });
+        } catch (e) {}
+      }
+      resetStagedUploadUI();
+      uploadFeedback.style.display = 'none';
+    });
+  }
+
+  function getSelectedUploadRolesString() {
+    const level = uploadAccessLevelSelect ? uploadAccessLevelSelect.value : 'internal';
+    if (level !== 'confidential' && level !== 'restricted') return '';
+    const checked = Array.from(document.querySelectorAll('input[name="uploadAllowedRole"]:checked')).map(cb => cb.value);
+    return checked.join(',');
+  }
+
+  function renderValidationResult(data) {
+    if (!validationResultCard) return;
+    validationResultCard.style.display = 'block';
+
+    const valStatusBadge = document.getElementById('valStatusBadge');
+    const valDurationLabel = document.getElementById('valDurationLabel');
+    const valDecisionBanner = document.getElementById('valDecisionBanner');
+    const valChecksGrid = document.getElementById('valChecksGrid');
+    const valTraceDetails = document.getElementById('valTraceDetails');
+    const toggleValTraceBtn = document.getElementById('toggleValTraceBtn');
+    const valActionNotice = document.getElementById('valActionNotice');
+
+    const dec = data.decision || 'REJECT';
+    if (valDurationLabel) {
+      valDurationLabel.textContent = `Run ${data.agent_run_id} • ${Number(data.duration_ms || 0).toFixed(1)} ms`;
     }
 
+    if (dec === 'ACCEPT') {
+      if (valStatusBadge) { valStatusBadge.className = 'badge-tag tag-success'; valStatusBadge.textContent = 'Accepted'; }
+      if (valDecisionBanner) {
+        valDecisionBanner.style.background = '#ecfdf5';
+        valDecisionBanner.style.color = '#065f46';
+        valDecisionBanner.style.border = '1px solid #a7f3d0';
+        valDecisionBanner.innerHTML = `✅ <strong>ACCEPTED:</strong> ${escapeHtml(data.reason)}`;
+      }
+    } else if (dec === 'MANUAL_REVIEW') {
+      if (valStatusBadge) { valStatusBadge.className = 'badge-tag tag-warning'; valStatusBadge.textContent = 'Manual Review'; }
+      if (valDecisionBanner) {
+        valDecisionBanner.style.background = '#fffbeb';
+        valDecisionBanner.style.color = '#92400e';
+        valDecisionBanner.style.border = '1px solid #fde68a';
+        valDecisionBanner.innerHTML = `⚠️ <strong>MANUAL REVIEW REQUIRED:</strong> ${escapeHtml(data.reason)}`;
+      }
+    } else {
+      if (valStatusBadge) { valStatusBadge.className = 'badge-tag tag-danger'; valStatusBadge.textContent = data.validation_status === 'failed' ? 'Failed' : 'Rejected'; }
+      if (valDecisionBanner) {
+        valDecisionBanner.style.background = '#fef2f2';
+        valDecisionBanner.style.color = '#991b1b';
+        valDecisionBanner.style.border = '1px solid #fecaca';
+        valDecisionBanner.innerHTML = `⛔ <strong>REJECTED:</strong> ${escapeHtml(data.reason)}`;
+      }
+    }
+
+    const fmtCheck = (title, value, detail) => `
+      <div style="background:#ffffff; border:1px solid var(--border-color); border-radius:6px; padding:0.55rem 0.7rem;">
+        <div style="font-weight:700; color:var(--text-main); margin-bottom:0.15rem;">${escapeHtml(title)}: <span style="color:var(--primary);">${escapeHtml(value)}</span></div>
+        <div style="color:var(--text-muted); font-size:0.76rem; line-height:1.35;">${escapeHtml(detail)}</div>
+      </div>
+    `;
+
+    const extAvail = data.extracted_content_availability || {};
+    const blankRes = data.blank_page_detection || {};
+    const readRes = data.readability_result || {};
+    const dupRes = data.duplicate_detection_result || {};
+    const qualRes = data.content_quality_result || {};
+    const vlmRes = data.vlm_analysis_result || {};
+
+    if (valChecksGrid) {
+      valChecksGrid.innerHTML = [
+        fmtCheck('Format & Size', `${data.file_type} (${data.page_count} pg)`, `${(data.file_size_bytes / 1024).toFixed(1)} KB`),
+        fmtCheck('Extracted Text', extAvail.has_content ? `${extAvail.char_count} chars` : 'None', extAvail.extraction_error || (extAvail.has_embedded_text ? 'Embedded text found' : 'No embedded text stream')),
+        fmtCheck('Blank Detection', blankRes.is_blank ? 'Blank Detected' : 'Passed', blankRes.reason || ''),
+        fmtCheck('Readability', String(readRes.status || 'checked').toUpperCase(), readRes.reason || ''),
+        fmtCheck('Duplicate Check', dupRes.is_duplicate ? 'Duplicate' : 'Unique', dupRes.detail || ''),
+        fmtCheck('Content & VLM', String(vlmRes.status || qualRes.status || 'checked').toUpperCase(), vlmRes.vlm_used || vlmRes.status === 'vlm_unavailable' ? (vlmRes.summary || '') : (qualRes.reason || ''))
+      ].join('');
+    }
+
+    if (valTraceDetails) {
+      valTraceDetails.style.display = 'none';
+      valTraceDetails.innerHTML = (data.trace_steps || []).map((st, idx) => `
+        <div style="display:flex; justify-content:space-between; padding:0.25rem 0; border-bottom:1px solid #f1f5f9;">
+          <span><strong>${idx + 1}. ${escapeHtml(st.label || st.node)}</strong> — ${escapeHtml(st.detail || '')}</span>
+          <span class="badge-tag tag-primary" style="font-size:0.7rem;">${escapeHtml(st.status || '')}</span>
+        </div>
+      `).join('');
+    }
+    if (toggleValTraceBtn && valTraceDetails) {
+      toggleValTraceBtn.textContent = '▼ View LangGraph Execution Steps';
+      toggleValTraceBtn.onclick = () => {
+        const hidden = valTraceDetails.style.display === 'none';
+        valTraceDetails.style.display = hidden ? 'block' : 'none';
+        toggleValTraceBtn.textContent = hidden ? '▲ Hide LangGraph Execution Steps' : '▼ View LangGraph Execution Steps';
+      };
+    }
+
+    const isAdmin = currentUser && currentUser.role === 'admin';
+    if (confirmUploadBtn) confirmUploadBtn.style.display = dec === 'ACCEPT' ? 'inline-flex' : 'none';
+    if (adminApproveUploadBtn) adminApproveUploadBtn.style.display = (dec === 'MANUAL_REVIEW' && isAdmin) ? 'inline-flex' : 'none';
+    if (discardStagedBtn) discardStagedBtn.style.display = (dec !== 'REJECT') ? 'inline-flex' : 'none';
+
+    if (valActionNotice) {
+      if (dec === 'ACCEPT') {
+        valActionNotice.textContent = 'Validation passed! Click "Confirm Upload & Index" to store and index this document.';
+      } else if (dec === 'MANUAL_REVIEW') {
+        valActionNotice.textContent = isAdmin
+          ? 'Uncertain content or VLM unavailable. As Administrator, you may approve for indexing or discard.'
+          : 'This file requires Administrator review before it can be indexed into the knowledge base.';
+      } else {
+        valActionNotice.textContent = 'Rejected files are automatically purged and blocked from entering the knowledge base.';
+      }
+    }
+  }
+
+  if (validateDocBtn) {
+    validateDocBtn.addEventListener('click', async () => {
+      if (!stagedLocalFile) return;
+      validateDocBtn.disabled = true;
+      validateDocBtn.textContent = '⏳ Validating via LangGraph...';
+      uploadFeedback.style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('file', stagedLocalFile);
+      formData.append('access_level', uploadAccessLevelSelect ? uploadAccessLevelSelect.value : 'internal');
+      const rolesStr = getSelectedUploadRolesString();
+      if (rolesStr) formData.append('allowed_roles', rolesStr);
+
+      try {
+        const res = await fetch('/api/v1/navigator/documents/validate', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: formData
+        });
+        const data = await res.json();
+        if (res.ok) {
+          activeValidationSession = data;
+          renderValidationResult(data);
+        } else {
+          uploadFeedback.style.display = 'block';
+          uploadFeedback.className = 'alert-box alert-error';
+          uploadFeedback.innerHTML = `✗ Validation Error: ${escapeHtml(data.detail || 'Validation failed')}`;
+        }
+      } catch (err) {
+        uploadFeedback.style.display = 'block';
+        uploadFeedback.className = 'alert-box alert-error';
+        uploadFeedback.innerHTML = `✗ Validation connection error: ${escapeHtml(err.message)}`;
+      } finally {
+        validateDocBtn.disabled = false;
+        validateDocBtn.textContent = '🔍 Re-Validate Document';
+      }
+    });
+  }
+
+  async function executeConfirmUpload(reviewOverride = false) {
+    if (!activeValidationSession || !activeValidationSession.validation_id) return;
     const tracker = document.getElementById('uploadPipelineTracker');
     const nameLabel = document.getElementById('uploadFileNameLabel');
     const stageBadge = document.getElementById('uploadStageBadge');
@@ -1602,7 +1850,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function setStage(stageNum, badgeText, detailText) {
       if (!tracker) return;
       tracker.style.display = 'block';
-      if (nameLabel) nameLabel.textContent = `Ingesting: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (nameLabel) nameLabel.textContent = `Ingesting: ${activeValidationSession.filename}`;
       if (stageBadge) stageBadge.textContent = badgeText;
       if (stageDetail) stageDetail.textContent = detailText;
       for (let i = 1; i <= 5; i++) {
@@ -1614,56 +1862,64 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    uploadFeedback.style.display = 'none';
-    setStage(1, 'Stage 1/5: Validating', 'Validating file format header, mime type, and security policies...');
-
-    const t2 = setTimeout(() => {
-      setStage(2, 'Stage 2/5: Extracting', 'Parsing text stream, headings, and document structure...');
-    }, 400);
-
-    const t3 = setTimeout(() => {
-      setStage(3, 'Stage 3/5: Chunking', 'Tokenizing content into overlapping semantic passages (500 tokens / 50 overlap)...');
-    }, 900);
-
-    const t4 = setTimeout(() => {
-      setStage(4, 'Stage 4/5: Indexing', 'Computing TF-IDF vector weights, BM25 indices, and extracting knowledge graph entities...');
-    }, 1500);
-
-    const formData = new FormData();
-    formData.append('file', file);
+    if (confirmUploadBtn) confirmUploadBtn.disabled = true;
+    if (adminApproveUploadBtn) adminApproveUploadBtn.disabled = true;
+    setStage(2, 'Processing & Indexing', 'Extracting text, chunking, updating vector store and Knowledge Graph...');
 
     try {
-      const res = await fetch('/api/v1/navigator/documents/upload', {
+      const res = await fetch('/api/v1/navigator/documents/confirm-upload', {
         method: 'POST',
-        headers: { ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {}) },
-        body: formData
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          validation_id: activeValidationSession.validation_id,
+          access_level: uploadAccessLevelSelect ? uploadAccessLevelSelect.value : 'internal',
+          allowed_roles: getSelectedUploadRolesString() || null,
+          review_override: reviewOverride
+        })
       });
-      clearTimeout(t2); clearTimeout(t3); clearTimeout(t4);
       const data = await res.json();
       if (res.ok) {
-        setStage(5, 'Completed', 'Document fully indexed and ready for hybrid search & assistant Q&A.');
-        setTimeout(() => { if (tracker) tracker.style.display = 'none'; }, 4000);
+        setStage(5, 'Completed', 'Document validated, indexed, and added to Knowledge Graph.');
+        setTimeout(() => { if (tracker) tracker.style.display = 'none'; }, 3500);
 
         uploadFeedback.style.display = 'block';
         uploadFeedback.className = 'alert-box alert-success';
-        uploadFeedback.innerHTML = `✓ Document '<strong>${escapeHtml(data.filename)}</strong>' successfully indexed! (${data.chunk_count} chunks, ${data.entity_count} entities extracted)`;
+        uploadFeedback.innerHTML = `✓ Document '<strong>${escapeHtml(data.filename)}</strong>' validated &amp; indexed! (${data.chunk_count} chunks, ${data.entity_count} entities)`;
+        resetStagedUploadUI();
         loadDocumentsList();
         loadDashboardMetrics();
       } else {
         if (tracker) tracker.style.display = 'none';
         uploadFeedback.style.display = 'block';
         uploadFeedback.className = 'alert-box alert-error';
-        uploadFeedback.innerHTML = `✗ Ingestion Error: ${escapeHtml(data.detail || 'Upload failed')}`;
-        loadDocumentsList();
-        loadDashboardMetrics();
+        uploadFeedback.innerHTML = `✗ Upload Failed: ${escapeHtml(data.detail || 'Could not confirm upload')}`;
       }
     } catch (err) {
-      clearTimeout(t2); clearTimeout(t3); clearTimeout(t4);
       if (tracker) tracker.style.display = 'none';
       uploadFeedback.style.display = 'block';
       uploadFeedback.className = 'alert-box alert-error';
       uploadFeedback.innerHTML = `✗ Upload connection error: ${escapeHtml(err.message)}`;
+    } finally {
+      if (confirmUploadBtn) confirmUploadBtn.disabled = false;
+      if (adminApproveUploadBtn) adminApproveUploadBtn.disabled = false;
     }
+  }
+
+  if (confirmUploadBtn) confirmUploadBtn.addEventListener('click', () => executeConfirmUpload(false));
+  if (adminApproveUploadBtn) adminApproveUploadBtn.addEventListener('click', () => executeConfirmUpload(true));
+  if (discardStagedBtn) {
+    discardStagedBtn.addEventListener('click', async () => {
+      if (activeValidationSession && activeValidationSession.validation_id) {
+        await fetch(`/api/v1/navigator/documents/${activeValidationSession.validation_id}/discard`, {
+          method: 'POST',
+          headers: getAuthHeaders()
+        });
+      }
+      resetStagedUploadUI();
+      uploadFeedback.style.display = 'block';
+      uploadFeedback.className = 'alert-box alert-info';
+      uploadFeedback.textContent = 'Staged document discarded safely.';
+    });
   }
 
   window.cachedDocuments = [];
@@ -1714,9 +1970,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.innerHTML = docs.map(doc => {
           const isErr = doc.status === 'error' || doc.status === 'failed';
+          const accessLvl = (doc.access_level || 'internal').toLowerCase();
+          const accessBadge = (accessLvl === 'confidential' || accessLvl === 'restricted')
+            ? `<span class="badge-tag tag-warning" style="margin-left:0.25rem; font-size:0.7rem;">🔒 ${escapeHtml(accessLvl)}</span>`
+            : '';
+          const valSt = doc.validation_status || 'accepted';
+          const valBadge = `<span class="badge-tag tag-secondary" style="margin-left:0.25rem; font-size:0.7rem;">${escapeHtml(valSt)}</span>`;
           const statusBadge = isErr
             ? `<span class="badge-tag tag-danger">${escapeHtml(doc.status)}</span>`
-            : `<span class="badge-tag tag-success">${escapeHtml(doc.status)}</span>`;
+            : `<span class="badge-tag tag-success">${escapeHtml(doc.status)}</span>${valBadge}`;
 
           const actionsHtml = isErr
             ? `<div style="display: flex; gap: 0.35rem; align-items: center;">
@@ -1734,7 +1996,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           return `
             <tr>
-              <td><strong>${escapeHtml(doc.filename)}</strong></td>
+              <td><strong>${escapeHtml(doc.filename)}</strong>${accessBadge}</td>
               <td><span class="badge-tag tag-primary">${escapeHtml(doc.file_type)}</span></td>
               <td>${(doc.file_size_bytes / 1024).toFixed(1)} KB</td>
               <td>${doc.page_count}</td>
@@ -1860,14 +2122,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  window.downloadDoc = function(docId, filename) {
-    const downloadUrl = `/api/v1/navigator/documents/${docId}/download`;
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = filename || 'document';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  window.downloadDoc = async function(docId, filename) {
+    try {
+      const res = await fetch(`/api/v1/navigator/documents/${docId}/download`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        alert('Download failed or access denied.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || 'document';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Download error: ' + err.message);
+    }
   };
 
   window.openCitationPreview = async function(filename, pageNumber) {
@@ -2122,7 +2397,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const res = await fetch('/api/v1/navigator/search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           query: q,
           mode: searchModeSelect.value,
@@ -2149,24 +2424,102 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        searchResultsList.innerHTML = data.results.map((item, idx) => `
-          <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px; padding: 1.15rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+        function highlightPassageText(text, highlightTerms, query) {
+          if (!text) return '';
+          let terms = [];
+          if (Array.isArray(highlightTerms) && highlightTerms.length > 0) {
+            terms = [...highlightTerms];
+          }
+          if (query) {
+            const qWords = query.split(/\s+/)
+              .map(w => w.replace(/[^a-zA-Z0-9_-]/g, ''))
+              .filter(w => w.length >= 3 && !['what', 'when', 'where', 'which', 'many', 'much', 'how', 'the', 'for', 'are', 'per', 'is'].includes(w.toLowerCase()));
+            terms = [...terms, ...qWords];
+          }
+          const cleanTerms = Array.from(new Set(terms.filter(t => t && t.length >= 2)))
+            .sort((a, b) => b.length - a.length);
+
+          let escaped = escapeHtml(text);
+          if (cleanTerms.length === 0) {
+            return escaped;
+          }
+          const regexPattern = cleanTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+          const regex = new RegExp(`\\b(${regexPattern})\\b`, 'gi');
+          return escaped.replace(regex, (match) => `<mark style="background: #fef08a; color: #854d0e; padding: 1px 4px; border-radius: 3px; font-weight: 600;">${match}</mark>`);
+        }
+
+        window.toggleFullPassage = function(id, btn) {
+          const el = document.getElementById(id);
+          if (!el) return;
+          if (el.style.display === 'none' || !el.style.display) {
+            el.style.display = 'block';
+            if (btn) btn.innerHTML = '▲ Hide Full Passage Chunk';
+          } else {
+            el.style.display = 'none';
+            if (btn) btn.innerHTML = '▼ View Full Passage Chunk';
+          }
+        };
+
+        searchResultsList.innerHTML = data.results.map((item, idx) => {
+          let badgeHtml = '';
+          const scorePercent = (item.score <= 1.0) ? (item.score * 100).toFixed(1) : parseFloat(item.score).toFixed(1);
+
+          if (item.retrieval_mode === 'keyword') {
+            const termsStr = item.matched_terms && item.matched_terms.length > 0
+              ? ` (${item.matched_terms.length} matched: ${escapeHtml(item.matched_terms.slice(0, 3).join(', '))})`
+              : '';
+            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; font-weight: 600;">🏷️ Exact Keyword Match | Score: ${scorePercent}%${termsStr}</span>`;
+          } else if (item.retrieval_mode === 'semantic') {
+            const rawSim = item.semantic_score ? parseFloat(item.semantic_score).toFixed(4) : parseFloat(item.score).toFixed(4);
+            badgeHtml = `<span class="badge-tag" style="background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; font-weight: 600;">🧠 Semantic Vector Match | Cosine Sim: ${rawSim} (${scorePercent}%)</span>`;
+          } else {
+            const semRankStr = item.semantic_rank ? `#${item.semantic_rank}` : '—';
+            const kwRankStr = item.keyword_rank ? `#${item.keyword_rank}` : '—';
+            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: 600;">⚡ Hybrid Fusion (RRF) | Score: ${scorePercent}% [Semantic: ${semRankStr}, Keyword: ${kwRankStr}]</span>`;
+          }
+
+          const displaySnippet = item.snippet || (item.content.length > 250 ? item.content.slice(0, 250) + '...' : item.content);
+          const highlightedSnippet = highlightPassageText(displaySnippet, item.highlight_terms, q);
+          const sectionBadge = item.section
+            ? `<span class="badge-tag" style="background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; font-weight: 600; margin-left: 0.5rem;">📍 Section: ${escapeHtml(item.section)}</span>`
+            : '';
+
+          return `
+          <div class="search-result-card" style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px; padding: 1.15rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04); margin-bottom: 0.85rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.65rem; flex-wrap: wrap; gap: 0.5rem;">
               <div>
-                <span style="font-weight: 700; color: var(--primary);">#${idx + 1} ${escapeHtml(item.filename)}</span>
+                <span style="font-weight: 700; color: var(--primary); font-size: 0.95rem;">#${idx + 1} 📄 ${escapeHtml(item.filename)}</span>
                 <span style="color: var(--text-muted); font-size: 0.82rem; margin-left: 0.5rem;">Page ${item.page_number} (Chunk ${item.chunk_index})</span>
+                ${sectionBadge}
               </div>
-              <span class="badge-tag tag-primary">Score: ${item.score} (${item.retrieval_mode})</span>
+              <div>${badgeHtml}</div>
             </div>
-            <p style="font-size: 0.9rem; line-height: 1.6; color: var(--text-main); margin-bottom: 0.85rem;">${escapeHtml(item.content)}</p>
+
+            <div style="background: #f8fafc; border-left: 3px solid var(--primary); padding: 0.75rem 1rem; border-radius: 0 6px 6px 0; margin-bottom: 0.75rem;">
+              <div style="font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); margin-bottom: 0.35rem; letter-spacing: 0.5px;">Relevant Passage:</div>
+              <p style="font-size: 0.92rem; line-height: 1.6; color: var(--text-main); margin: 0; font-weight: 500;">
+                "${highlightedSnippet}"
+              </p>
+            </div>
+
+            <div style="margin-bottom: 0.65rem;">
+              <button class="btn btn-sm btn-link" style="padding: 0; font-size: 0.8rem; color: var(--primary); text-decoration: none; cursor: pointer; background: none; border: none;" onclick="window.toggleFullPassage('fullPassage_${idx}', this)">
+                ▼ View Full Passage Chunk (${item.content.length} chars)
+              </button>
+              <div id="fullPassage_${idx}" style="display: none; margin-top: 0.5rem; padding: 0.75rem; background: #ffffff; border: 1px dashed var(--border-color); border-radius: 6px; font-size: 0.85rem; line-height: 1.55; color: var(--text-muted); white-space: pre-line;">
+                ${escapeHtml(item.content)}
+              </div>
+            </div>
+
             <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 0.65rem;">
               <button class="btn btn-secondary btn-sm preview-search-doc-btn" onclick="window.previewDoc('${item.document_id}', ${item.page_number})">📄 View Source Page</button>
-              <button class="btn btn-outline btn-sm ask-about-chunk-btn" onclick="window.askAboutChunk('${escapeHtml(item.filename)}', '${encodeURIComponent(item.content)}')">💬 Ask AI About This</button>
-              <button class="btn btn-outline btn-sm copy-chunk-btn" onclick="navigator.clipboard.writeText('${escapeHtml(item.content)}'); this.textContent='✓ Copied'; setTimeout(() => this.textContent='📋 Copy', 1500);">📋 Copy</button>
-              <button class="btn btn-outline btn-sm bookmark-chunk-btn" onclick="window.bookmarkSearchPassage('${escapeHtml(item.filename)}', ${item.page_number}, '${encodeURIComponent(item.content)}')">⭐ Bookmark</button>
+              <button class="btn btn-outline btn-sm ask-about-chunk-btn" onclick="window.askAboutChunk('${escapeHtml(item.filename)}', '${encodeURIComponent(displaySnippet)}')">💬 Ask AI About This</button>
+              <button class="btn btn-outline btn-sm copy-chunk-btn" onclick="navigator.clipboard.writeText('${escapeHtml(displaySnippet)}'); this.textContent='✓ Copied'; setTimeout(() => this.textContent='📋 Copy', 1500);">📋 Copy</button>
+              <button class="btn btn-outline btn-sm bookmark-chunk-btn" onclick="window.bookmarkSearchPassage('${escapeHtml(item.filename)}', ${item.page_number}, '${encodeURIComponent(displaySnippet)}')">⭐ Bookmark</button>
             </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
       } else {
         searchResultsList.innerHTML = `<p style="color: var(--danger);">Search Error: ${escapeHtml(data.detail)}</p>`;
       }
@@ -2297,7 +2650,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const url = cat ? `/api/v1/navigator/graph?category=${encodeURIComponent(cat)}` : '/api/v1/navigator/graph';
 
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         window.currentGraphNodes = data.nodes || [];
@@ -2439,33 +2792,70 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ============================================================================
-  // 11. EVALUATION & BENCHMARKS
+  // 11. SCENARIO-BASED EVALUATION & AGENT MONITORING
   // ============================================================================
 
   const runEvalSuiteBtn = document.getElementById('runEvalSuiteBtn');
   if (runEvalSuiteBtn) {
     runEvalSuiteBtn.addEventListener('click', async () => {
-      runEvalSuiteBtn.textContent = 'Running Benchmark...';
+      runEvalSuiteBtn.textContent = '⏳ Running 10 Scenarios...';
       runEvalSuiteBtn.disabled = true;
       try {
-        const res = await fetch('/api/v1/navigator/evaluate/run?k=3', { method: 'POST', headers: getAuthHeaders() });
+        const res = await fetch('/api/v1/navigator/evaluate/scenarios', { method: 'POST', headers: getAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
-          document.getElementById('evalPrecisionVal').textContent = `${(data.precision_at_k * 100).toFixed(1)}%`;
-          document.getElementById('evalRecallVal').textContent = `${(data.recall_at_k * 100).toFixed(1)}%`;
-          document.getElementById('evalMrrVal').textContent = data.mrr_score.toFixed(3);
-          document.getElementById('evalLatencyVal').textContent = data.average_latency_ms.toFixed(1);
-          document.getElementById('evalGroundednessVal').textContent = `${(data.groundedness_score * 100).toFixed(1)}%`;
+          renderScenarioRun(data);
           loadEvaluationHistory();
           loadDashboardMetrics();
+        } else {
+          const err = await res.json();
+          alert('Evaluation failed: ' + (err.detail || res.status));
         }
       } catch (e) {
         alert('Evaluation failed: ' + e.message);
       } finally {
-        runEvalSuiteBtn.textContent = 'Run Evaluation Suite';
+        runEvalSuiteBtn.textContent = '▶ Run Scenario Evaluation';
         runEvalSuiteBtn.disabled = false;
       }
     });
+  }
+
+  function renderScenarioRun(data) {
+    if (!data) return;
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('evalPassedVal', `${data.passed_cases} / ${data.total_cases}`);
+    setTxt('evalPassRateVal', `${((data.pass_rate || 0) * 100).toFixed(0)}%`);
+    setTxt('evalFailedVal', data.failed_cases);
+    setTxt('evalLatencyVal', `${Number(data.average_latency_ms || 0).toFixed(1)}`);
+
+    const sub = document.getElementById('scenarioResultsSubtitle');
+    if (sub) {
+      sub.textContent = `Run ${data.run_id} • ${data.passed_cases} of ${data.total_cases} scenarios passed (${((data.pass_rate || 0) * 100).toFixed(0)}%)`;
+    }
+
+    const tbody = document.getElementById('scenarioCasesTableBody');
+    if (!tbody) return;
+    const cases = data.cases || [];
+    if (cases.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No scenario test cases recorded.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = cases.map(c => {
+      const isPass = c.status === 'Pass';
+      const badge = isPass
+        ? '<span class="badge-tag tag-success">✓ Pass</span>'
+        : '<span class="badge-tag tag-danger">✗ Fail</span>';
+      return `
+        <tr>
+          <td><strong>${escapeHtml(c.test_case)}</strong><div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(c.id)}</div></td>
+          <td style="font-size:0.84rem;">${escapeHtml(c.input_question)}</td>
+          <td style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(c.expected_behaviour)}</td>
+          <td style="font-size:0.82rem;">${escapeHtml(c.actual_behaviour)}</td>
+          <td>${badge}</td>
+          <td style="font-size:0.82rem;">${escapeHtml(c.explanation)}</td>
+        </tr>
+      `;
+    }).join('');
   }
 
   async function loadEvaluationHistory() {
@@ -2475,18 +2865,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
         const tbody = document.getElementById('evalHistoryTableBody');
         if (!data || data.length === 0) {
-          if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No evaluation runs executed yet.</td></tr>';
+          if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No scenario evaluation runs executed yet.</td></tr>';
           return;
         }
+        // Populate latest run summary automatically
+        renderScenarioRun(data[0]);
         tbody.innerHTML = data.map(r => `
           <tr>
-            <td><code>${r.run_id}</code></td>
-            <td>${new Date(r.timestamp).toLocaleTimeString()}</td>
-            <td>${r.query_count} queries</td>
-            <td><strong>${(r.precision_at_k * 100).toFixed(1)}%</strong></td>
-            <td>${(r.recall_at_k * 100).toFixed(1)}%</td>
-            <td>${r.mrr_score.toFixed(3)}</td>
-            <td>${r.average_latency_ms} ms</td>
+            <td><code>${escapeHtml(r.run_id)}</code></td>
+            <td>${new Date(r.timestamp).toLocaleString()}</td>
+            <td>${r.total_cases} scenarios</td>
+            <td><span class="badge-tag tag-success">${r.passed_cases}</span></td>
+            <td><span class="badge-tag ${r.failed_cases > 0 ? 'tag-danger' : 'tag-secondary'}">${r.failed_cases}</span></td>
+            <td><strong>${((r.pass_rate || 0) * 100).toFixed(0)}%</strong></td>
+            <td>${Number(r.average_latency_ms || 0).toFixed(1)} ms</td>
           </tr>
         `).join('');
       } else {
@@ -2499,6 +2891,79 @@ document.addEventListener('DOMContentLoaded', () => {
       if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger);">Error loading history: ${escapeHtml(e.message)}</td></tr>`;
     }
   }
+
+  window.toggleAgentTraceRow = function(rowId, btn) {
+    const el = document.getElementById(rowId);
+    if (!el) return;
+    const isHidden = el.style.display === 'none';
+    el.style.display = isHidden ? 'table-row' : 'none';
+    if (btn) btn.textContent = isHidden ? '▲ Hide' : '▼ Steps';
+  };
+
+  async function loadAgentActivity() {
+    const wfFilter = document.getElementById('agentWorkflowFilter') ? document.getElementById('agentWorkflowFilter').value : '';
+    const url = wfFilter ? `/api/v1/navigator/agents/activity?workflow_type=${encodeURIComponent(wfFilter)}` : '/api/v1/navigator/agents/activity';
+    const tbody = document.getElementById('agentActivityTableBody');
+    try {
+      const res = await fetch(url, { headers: getAuthHeaders() });
+      if (!res.ok) {
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--danger);">Failed to load agent activity.</td></tr>';
+        return;
+      }
+      const data = await res.json();
+      const runs = data.runs || [];
+
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('agentTotalRunsVal', runs.length);
+      setTxt('agentValidationRunsVal', runs.filter(r => r.workflow_type === 'document_validation').length);
+      setTxt('agentRetrievalRunsVal', runs.filter(r => r.workflow_type === 'retrieval_answer').length);
+      setTxt('agentFailureRunsVal', runs.filter(r => ['rejected', 'abstained', 'refused', 'failed', 'manual_review'].includes(r.status)).length);
+
+      if (runs.length === 0) {
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No LangGraph agent executions recorded yet. Validate a document or ask a question!</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = runs.map((r, idx) => {
+        const st = r.status || 'completed';
+        const tagClass = ['accepted', 'verified', 'completed'].includes(st)
+          ? 'tag-success'
+          : (['manual_review', 'abstained', 'partially_verified'].includes(st) ? 'tag-warning' : 'tag-danger');
+        const traceHtml = (r.steps || []).map((s, sIdx) => `
+          <div style="padding:0.25rem 0; border-bottom:1px solid #f1f5f9; display:flex; justify-content:space-between; gap:0.5rem;">
+            <span><strong>${sIdx + 1}. ${escapeHtml(s.label || s.node)}</strong>: ${escapeHtml(s.detail || '')}</span>
+            <span class="badge-tag tag-secondary" style="font-size:0.7rem;">${escapeHtml(s.status || '')}</span>
+          </div>
+        `).join('');
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(r.agent_name)}</strong><div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(r.run_id)}</div></td>
+            <td><span class="badge-tag ${tagClass}">${escapeHtml(st)}</span></td>
+            <td><code>${escapeHtml(r.current_step)}</code></td>
+            <td style="font-size:0.82rem;">${escapeHtml(r.input_summary || '')}</td>
+            <td style="font-size:0.82rem;">${escapeHtml(r.decision_or_outcome || '')}${r.error_details ? `<div style="color:var(--danger); margin-top:0.2rem;">Error: ${escapeHtml(r.error_details)}</div>` : ''}</td>
+            <td>${Number(r.duration_ms || 0).toFixed(1)} ms</td>
+            <td><button type="button" class="btn btn-outline btn-sm" onclick="window.toggleAgentTraceRow('agentTrace_${idx}', this)">▼ Steps</button></td>
+          </tr>
+          <tr id="agentTrace_${idx}" style="display: none; background: #f8fafc;">
+            <td colspan="7" style="padding: 0.75rem 1rem;">
+              <div style="font-size:0.78rem; font-weight:700; color:var(--primary); margin-bottom:0.35rem;">LangGraph Execution Trace (${(r.steps || []).length} nodes)</div>
+              ${traceHtml}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    } catch (e) {
+      console.error(e);
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger);">Error loading agent activity: ${escapeHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  const agentWorkflowFilter = document.getElementById('agentWorkflowFilter');
+  const reloadAgentsBtn = document.getElementById('reloadAgentsBtn');
+  if (agentWorkflowFilter) agentWorkflowFilter.addEventListener('change', loadAgentActivity);
+  if (reloadAgentsBtn) reloadAgentsBtn.addEventListener('click', loadAgentActivity);
 
   const reloadEvalBtn = document.getElementById('reloadEvalBtn');
   if (reloadEvalBtn) {
@@ -3241,7 +3706,7 @@ document.addEventListener('DOMContentLoaded', () => {
     grid.innerHTML = '<div style="color: var(--text-muted); padding: 1.5rem;">Loading collections...</div>';
 
     try {
-      const res = await fetch('/api/v1/workspace/collections');
+      const res = await fetch('/api/v1/workspace/collections', { headers: getAuthHeaders() });
       if (res.ok) {
         const collections = await res.json();
         renderCollections(collections);
@@ -3481,7 +3946,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         if (res.ok) {
           closeManageModal();
-          const colsRes = await fetch('/api/v1/workspace/collections');
+          const colsRes = await fetch('/api/v1/workspace/collections', { headers: getAuthHeaders() });
           if (colsRes.ok) {
             const cols = await colsRes.json();
             const updated = cols.find(c => c.id === currentActiveCollection.id);
@@ -3508,7 +3973,7 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {}) }
       });
       if (res.ok) {
-        const colsRes = await fetch('/api/v1/workspace/collections');
+        const colsRes = await fetch('/api/v1/workspace/collections', { headers: getAuthHeaders() });
         if (colsRes.ok) {
           const cols = await colsRes.json();
           const updated = cols.find(c => c.id === colId);
@@ -4263,6 +4728,9 @@ document.addEventListener('DOMContentLoaded', () => {
           break;
         case 'evaluation':
           activeViewTask = loadEvaluationHistory();
+          break;
+        case 'agents':
+          activeViewTask = loadAgentActivity();
           break;
         case 'reports':
           activeViewTask = loadReportsData();

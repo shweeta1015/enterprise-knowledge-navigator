@@ -130,13 +130,13 @@ def test_knowledge_graph_and_graphrag():
 
 
 def test_evaluation_workflow():
-    """Verify real evaluation pipeline computes P@K, MRR, latency, and stores run."""
-    response = client.post(f"{settings.API_V1_STR}/navigator/evaluate/run?k=3")
+    """Verify practical scenario-based evaluation pipeline executes and stores run."""
+    response = client.post(f"{settings.API_V1_STR}/navigator/evaluate/scenarios")
     assert response.status_code == 200
     data = response.json()
-    assert data["query_count"] >= 3
-    assert data["precision_at_k"] >= 0.0
-    assert data["mrr_score"] >= 0.0
+    assert data["total_cases"] >= 10
+    assert data["passed_cases"] >= 1
+    assert data["pass_rate"] >= 0.0
     assert data["average_latency_ms"] > 0.0
 
     # Verify history endpoint
