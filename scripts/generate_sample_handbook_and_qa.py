@@ -24,7 +24,7 @@ if sys.stdout.encoding != 'utf-8':
         pass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SAMPLES_DIR = BASE_DIR / "samples"
+SAMPLES_DIR = BASE_DIR / "data" / "sample_documents"
 SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
 WORKSPACE_DIR = BASE_DIR.parent
 

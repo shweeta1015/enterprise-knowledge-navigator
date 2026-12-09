@@ -372,7 +372,7 @@ print("\n--- SECTION 3: SEARCH & GROUNDED ANSWER GENERATION ---")
 # 3.1 Distinctive Phrase Search
 phrase_res = client.post(f"{settings.API_V1_STR}/navigator/search", json={
     "query": "corporate liquidity reserve threshold",
-    "mode": "hybrid",
+    "mode": "reranked",
     "top_k": 3
 })
 if phrase_res.status_code == 200 and phrase_res.json().get("total_found") >= 1:

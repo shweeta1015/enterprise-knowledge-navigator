@@ -167,12 +167,12 @@ def run_e2e_acceptance():
         conn.close()
         assert len(chunk_rows) >= 1, "No chunks found in SQLite for test document"
         assert "Quantum Key Distribution" in chunk_rows[0][3]
-        results.append(("Step 6: Verify processing and indexing completion", "PASS", f"Indexed {len(chunk_rows)} chunks into TF-IDF vector space and SQLite"))
+        results.append(("Step 6: Verify processing and indexing completion", "PASS", f"Indexed {len(chunk_rows)} chunks into FAISS L2 vector store and SQLite"))
 
         # STEP 7: Search for one fact from the document
         search_payload = {
             "query": "Quantum Key Distribution 256-bit entropy seed",
-            "search_mode": "hybrid",
+            "mode": "reranked",
             "top_k": 3,
             "document_id": test_doc_id
         }
@@ -180,7 +180,7 @@ def run_e2e_acceptance():
         assert r.status_code == 200
         search_data = r.json()
         assert len(search_data["results"]) >= 1
-        results.append(("Step 7: Search for fact from test document", "PASS", f"Retrieved {len(search_data['results'])} matching passages in hybrid mode"))
+        results.append(("Step 7: Search for fact from test document", "PASS", f"Retrieved {len(search_data['results'])} matching passages in reranked mode"))
 
         # STEP 8: Verify that the retrieved passage actually contains that fact
         top_passage = search_data["results"][0]["content"]
