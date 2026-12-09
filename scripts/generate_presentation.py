@@ -1109,14 +1109,12 @@ def main():
     print("Building Slide 7: Conclusion and Practical Demonstration...")
     build_slide_7(prs)
 
-    # Save destinations
-    local_path = "Enterprise_Knowledge_Navigator_Presentation.pptx"
+    # Save destination
+    materials_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "project-materials")
+    os.makedirs(materials_dir, exist_ok=True)
+    local_path = os.path.join(materials_dir, "Enterprise_Knowledge_Navigator_Presentation.pptx")
     prs.save(local_path)
-    print(f"[SUCCESS] Saved local presentation to: {os.path.abspath(local_path)}")
-
-    workspace_path = os.path.abspath(os.path.join("..", "Enterprise_Knowledge_Navigator_Presentation.pptx"))
-    prs.save(workspace_path)
-    print(f"[SUCCESS] Saved workspace copy to: {workspace_path}")
+    print(f"[SUCCESS] Saved presentation to: {os.path.abspath(local_path)}")
 
 if __name__ == "__main__":
     main()

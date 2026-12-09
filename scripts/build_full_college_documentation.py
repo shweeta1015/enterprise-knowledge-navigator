@@ -1,8 +1,7 @@
 """
 Script: scripts/build_full_college_documentation.py
 Generates:
-  1. Enterprise_Knowledge_Navigator_College_Project_Documentation.docx
-  2. Enterprise_Knowledge_Navigator_College_Project_Report.docx (copy for convenience)
+  docs/project-materials/Enterprise_Knowledge_Navigator_College_Project_Report.docx
 """
 
 import os
@@ -24,10 +23,9 @@ if sys.stdout.encoding != 'utf-8':
         pass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-OUTPUT_DOCX_PROJECT = BASE_DIR / "Enterprise_Knowledge_Navigator_College_Project_Documentation.docx"
-OUTPUT_DOCX_WORKSPACE = BASE_DIR.parent / "Enterprise_Knowledge_Navigator_College_Project_Documentation.docx"
-OUTPUT_DOCX_REPORT = BASE_DIR / "Enterprise_Knowledge_Navigator_College_Project_Report.docx"
-OUTPUT_DOCX_REPORT_WORKSPACE = BASE_DIR.parent / "Enterprise_Knowledge_Navigator_College_Project_Report.docx"
+PROJECT_MATERIALS_DIR = BASE_DIR / "docs" / "project-materials"
+PROJECT_MATERIALS_DIR.mkdir(parents=True, exist_ok=True)
+OUTPUT_DOCX_REPORT = PROJECT_MATERIALS_DIR / "Enterprise_Knowledge_Navigator_College_Project_Report.docx"
 
 DIAGRAM_DIR = BASE_DIR / "docs" / "diagrams"
 SCREENSHOT_DIR = BASE_DIR / "docs" / "screenshots"
@@ -1214,19 +1212,9 @@ def build_college_documentation():
         border_color=COLOR_PRIMARY_NAVY
     )
 
-    # Save to primary destination
-    doc.save(str(OUTPUT_DOCX_PROJECT))
-    print(f"[SUCCESS] Saved primary documentation to: {OUTPUT_DOCX_PROJECT} ({OUTPUT_DOCX_PROJECT.stat().st_size} bytes)")
-
-    # Save to workspace root
-    doc.save(str(OUTPUT_DOCX_WORKSPACE))
-    print(f"[SUCCESS] Saved workspace documentation copy to: {OUTPUT_DOCX_WORKSPACE} ({OUTPUT_DOCX_WORKSPACE.stat().st_size} bytes)")
-
-    # Save alias copies as College_Project_Report
+    # Save to project-materials destination
     doc.save(str(OUTPUT_DOCX_REPORT))
-    print(f"[SUCCESS] Saved alias report to: {OUTPUT_DOCX_REPORT} ({OUTPUT_DOCX_REPORT.stat().st_size} bytes)")
-    doc.save(str(OUTPUT_DOCX_REPORT_WORKSPACE))
-    print(f"[SUCCESS] Saved workspace alias report copy to: {OUTPUT_DOCX_REPORT_WORKSPACE} ({OUTPUT_DOCX_REPORT_WORKSPACE.stat().st_size} bytes)")
+    print(f"[SUCCESS] Saved college project report to: {OUTPUT_DOCX_REPORT} ({OUTPUT_DOCX_REPORT.stat().st_size} bytes)")
 
 if __name__ == "__main__":
     build_college_documentation()

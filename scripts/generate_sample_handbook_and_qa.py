@@ -24,15 +24,17 @@ if sys.stdout.encoding != 'utf-8':
         pass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+SAMPLES_DIR = BASE_DIR / "samples"
+SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
 WORKSPACE_DIR = BASE_DIR.parent
 
 # Output paths
-DOCX_HANDBOOK_PROJECT = BASE_DIR / "Northstar_Employee_Policy_Handbook.docx"
+DOCX_HANDBOOK_PROJECT = SAMPLES_DIR / "Northstar_Employee_Policy_Handbook.docx"
 DOCX_HANDBOOK_WORKSPACE = WORKSPACE_DIR / "Northstar_Employee_Policy_Handbook.docx"
-PDF_HANDBOOK_PROJECT = BASE_DIR / "Northstar_Employee_Policy_Handbook.pdf"
+PDF_HANDBOOK_PROJECT = SAMPLES_DIR / "Northstar_Employee_Policy_Handbook.pdf"
 PDF_HANDBOOK_WORKSPACE = WORKSPACE_DIR / "Northstar_Employee_Policy_Handbook.pdf"
 
-DOCX_QA_PROJECT = BASE_DIR / "Demo_Questions_and_Expected_Answers.docx"
+DOCX_QA_PROJECT = SAMPLES_DIR / "Demo_Questions_and_Expected_Answers.docx"
 DOCX_QA_WORKSPACE = WORKSPACE_DIR / "Demo_Questions_and_Expected_Answers.docx"
 
 # Color Palette

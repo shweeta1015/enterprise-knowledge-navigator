@@ -187,7 +187,7 @@ print("="*70)
 txt_content = (
     "Enterprise AI Integration Directive 2026.\n"
     "Dr. Elena Vance finalized the Vector Synchronization Architecture in October 2025.\n"
-    "The neural cache stores sub-vectors using Cosine Reciprocal Rank Fusion.\n"
+    "The neural cache stores sub-vectors using FAISS L2 Euclidean indexing and cross-encoder reranking.\n"
     "Authorized network bandwidth exceeds 40 Gigabits per second."
 ).encode("utf-8")
 
@@ -207,7 +207,7 @@ if res_up.status_code == 200:
         log_result("DOCUMENT_INGESTION", "Duplicate Detection (SHA-256)", "FAIL", f"Expected 409, got {res_dup.status_code}")
         
     # Search for ingested fact
-    res_search = client.post("/api/v1/navigator/search", json={"query": "Elena Vance Vector Synchronization Architecture", "mode": "hybrid", "top_k": 3})
+    res_search = client.post("/api/v1/navigator/search", json={"query": "Elena Vance Vector Synchronization Architecture", "mode": "reranked", "top_k": 3})
     if res_search.status_code == 200 and len(res_search.json().get("results", [])) > 0:
         top_res = res_search.json()["results"][0]
         if "Elena Vance" in top_res["content"]:

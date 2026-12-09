@@ -18,7 +18,8 @@ Enterprise Knowledge Navigator is an agent-based organizational knowledge manage
 - [9. Database & Index Persistence](#9-database--index-persistence)
 - [10. Environment Variables & API Key Configuration](#10-environment-variables--api-key-configuration)
 - [11. Installation, Running & Testing](#11-installation-running--testing)
-- [12. Known Limitations](#12-known-limitations)
+- [12. Repository Structure & Project Materials](#12-repository-structure--project-materials)
+- [13. Known Limitations](#13-known-limitations)
 
 ---
 
@@ -217,7 +218,47 @@ Default seeded development accounts (`ENABLE_DEMO_ACCOUNTS=true`):
 
 ---
 
-## 12. Known Limitations
+## 12. Repository Structure & Project Materials
+
+```text
+enterprise-knowledge-navigator/
+├── backend/                     # FastAPI app, LangGraph agents, FAISS L2 + Cross-Encoder services, RBAC & DB
+│   └── app/
+│       ├── agents/              # Document Validation Agent & Retrieval/Answer Agent (LangGraph)
+│       ├── api/                 # REST endpoints (/auth, /navigator, /admin, /health)
+│       ├── core/                # Config, JWT security, RBAC & audit dependencies
+│       ├── db/                  # SQLite database initialization & safe migrations
+│       ├── models/              # SQLAlchemy ORM models
+│       └── services/            # Embeddings, FAISS L2, Cross-Encoder, Gemini QA/VLM, GraphRAG
+├── frontend/                    # Web UI (HTML, CSS, vanilla JS + D3.js Knowledge Graph)
+├── tests/                       # Automated pytest suite (agents, retrieval, RBAC, Gemini, e2e)
+├── docs/
+│   ├── ARCHITECTURE_AND_RETRIEVAL.md
+│   ├── project-materials/       # Final College Project Report (.docx), Presentation (.pptx) & Demo Guide (.docx)
+│   ├── diagrams/                # System architecture, workflow & database diagrams
+│   ├── screenshots/             # Verified application UI captures
+│   └── archive/                 # Historical milestone reports & sprint notes
+├── samples/                     # Sample Northstar HR/IT Handbook (.pdf/.docx) & Demo Q&A guide
+├── scripts/                     # Setup, audit, diagram & document generation utilities
+├── deploy/                      # Deployment configuration & production templates
+├── .env.example                 # Environment variable template (copy to .env locally)
+├── .gitignore                   # Excludes .env files, runtime SQLite DBs, logs & local caches
+├── Dockerfile                   # Container image specification
+├── docker-compose.yml           # Local/container orchestration setup
+├── requirements.txt             # Python dependencies
+└── run.py                       # Application launcher
+```
+
+### Project Documentation & Demo Files
+- **Technical Architecture & Retrieval**: [docs/ARCHITECTURE_AND_RETRIEVAL.md](docs/ARCHITECTURE_AND_RETRIEVAL.md)
+- **College Project Report**: [docs/project-materials/Enterprise_Knowledge_Navigator_College_Project_Report.docx](docs/project-materials/Enterprise_Knowledge_Navigator_College_Project_Report.docx)
+- **Project Presentation Slides**: [docs/project-materials/Enterprise_Knowledge_Navigator_Presentation.pptx](docs/project-materials/Enterprise_Knowledge_Navigator_Presentation.pptx)
+- **Presentation & Viva Demo Guide**: [docs/project-materials/Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx](docs/project-materials/Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx)
+- **Sample Demonstration Documents**: [samples/Northstar_Employee_Policy_Handbook.pdf](samples/Northstar_Employee_Policy_Handbook.pdf), [samples/Northstar_Employee_Policy_Handbook.docx](samples/Northstar_Employee_Policy_Handbook.docx), [samples/Demo_Questions_and_Expected_Answers.docx](samples/Demo_Questions_and_Expected_Answers.docx)
+
+---
+
+## 13. Known Limitations
 
 - **First-Run Model Download**: `sentence-transformers/all-MiniLM-L6-v2` (~90 MB) and `cross-encoder/ms-marco-MiniLM-L-6-v2` (~80 MB) require internet access on first run unless pre-cached in the local HuggingFace cache or pointed to a local folder via `EMBEDDING_MODEL` / `RERANKER_MODEL`. Once cached, subsequent loads run offline directly from disk.
 - **CPU Inference Latency**: Cross-Encoder reranking on CPU typically takes ~0.5–2.5 seconds depending on candidate count and hardware; keeping candidate pools bounded (`top_k * 4`, min 20) balances speed and precision.

@@ -51,8 +51,9 @@ from build_demonstration_guide_docx import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-OUTPUT_DOCX_PROJECT = BASE_DIR / "Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx"
-OUTPUT_DOCX_WORKSPACE = BASE_DIR.parent / "Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx"
+PROJECT_MATERIALS_DIR = BASE_DIR / "docs" / "project-materials"
+PROJECT_MATERIALS_DIR.mkdir(parents=True, exist_ok=True)
+OUTPUT_DOCX_PROJECT = PROJECT_MATERIALS_DIR / "Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx"
 
 def add_numbered(doc, text, bold_prefix=None):
     p = doc.add_paragraph(style='List Number')
@@ -813,22 +814,18 @@ def build_master_presentation_guide():
         "Instructions to Open and Study This Document",
         "1. Open Microsoft Word on your Windows computer.\n"
         "2. Click 'File' -> 'Open' -> 'Browse'.\n"
-        "3. Navigate to: c:\\Users\\Shweta\\Desktop\\anti_gravity_workspace\\enterprise-knowledge-navigator\\Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx\n"
+        "3. Navigate to: docs/project-materials/Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx\n"
         "4. Review the speaking scripts, study the viva voce questions, and follow Part 12 during your live demonstration.",
         icon="📖",
         bg_hex="F5F3FF"
     )
-
-    # Save to workspace root and project root
-    doc.save(str(OUTPUT_DOCX_WORKSPACE))
-    print(f"[SUCCESS] Saved workspace Word document: {OUTPUT_DOCX_WORKSPACE} ({OUTPUT_DOCX_WORKSPACE.stat().st_size} bytes)")
 
     try:
         doc.save(str(OUTPUT_DOCX_PROJECT))
         print(f"[SUCCESS] Saved project Word document: {OUTPUT_DOCX_PROJECT} ({OUTPUT_DOCX_PROJECT.stat().st_size} bytes)")
     except PermissionError:
         print(f"[NOTICE] {OUTPUT_DOCX_PROJECT.name} is currently locked by another program.")
-        stage_path = BASE_DIR / "Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.staged.docx"
+        stage_path = PROJECT_MATERIALS_DIR / "Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.staged.docx"
         doc.save(str(stage_path))
         print(f"[SUCCESS] Staged update saved to {stage_path}.")
 
