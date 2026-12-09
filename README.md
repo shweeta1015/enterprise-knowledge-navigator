@@ -196,6 +196,7 @@ enterprise-knowledge-navigator/
 │   ├── TECH_STACK.md                       # Verified component breakdown
 │   ├── SETUP_GUIDE.md                      # Installation, config & execution guide
 │   ├── diagrams/                           # Architectural & pipeline PNG diagrams
+│   ├── project-materials/                  # Final College Report (.docx), Presentation (.pptx) & Demo Guide (.docx)
 │   └── screenshots/                        # Application UI captures across roles
 ├── data/
 │   ├── sample_documents/                   # Canonical Northstar PDF handbook & Demo Q&A guide
@@ -297,6 +298,11 @@ node --check frontend/app.js
 Canonical sample files are located in [data/sample_documents/](data/sample_documents/):
 - [Northstar_Employee_Policy_Handbook.pdf](data/sample_documents/Northstar_Employee_Policy_Handbook.pdf)
 - [Demo_Questions_and_Expected_Answers.docx](data/sample_documents/Demo_Questions_and_Expected_Answers.docx)
+
+Academic reports and presentation decks are stored in [docs/project-materials/](docs/project-materials/):
+- [Enterprise_Knowledge_Navigator_College_Project_Report.docx](docs/project-materials/Enterprise_Knowledge_Navigator_College_Project_Report.docx)
+- [Enterprise_Knowledge_Navigator_Presentation.pptx](docs/project-materials/Enterprise_Knowledge_Navigator_Presentation.pptx)
+- [Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx](docs/project-materials/Enterprise_Knowledge_Navigator_Complete_Project_Presentation_and_Demo_Guide.docx)
 
 **Demo Credentials** *(when `ENABLE_DEMO_ACCOUNTS=true`)*:
 - **Administrator**: `admin@eknavigator.com` / `Admin@123456`
