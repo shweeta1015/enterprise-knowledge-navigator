@@ -112,7 +112,7 @@ class EvaluationService:
             if has_northstar
             else "Who directs the Enterprise Security Division?"
         )
-        exp3_doc = "Northstar" if has_northstar else "Demo_Enterprise_Security_Policy"
+        exp3_doc = "Northstar" if has_northstar else "test_governance_manual"
         t0 = time.perf_counter()
         res3 = retrieval_answer_agent.run(db=db, question=q3, user=admin_user, top_k=4, enable_graphrag=True)
         l3 = round((time.perf_counter() - t0) * 1000, 2)

@@ -92,21 +92,46 @@ def test_3_and_4_faiss_l2_and_cross_encoder_reranking():
 
 def test_5_and_6_correct_source_and_relevant_chunks():
     """Verify semantically phrased query retrieves relevant source chunk and document metadata."""
-    res = client.post(
-        f"{settings.API_V1_STR}/navigator/search",
-        json={
-            "query": "How long do staff members keep company laptops before hardware replacement?",
-            "mode": "reranked",
-            "top_k": 3,
-        },
+    admin_tok = _login("admin@eknavigator.com", "Admin@123456")
+    hw_text = (
+        f"IT Hardware Lifecycle Policy ({uuid.uuid4().hex[:6]}): "
+        "Corporate laptops assigned to staff members are replaced every 36 months under normal usage."
     )
-    assert res.status_code == 200
-    data = res.json()
-    assert data["total_found"] >= 1
-    top = data["results"][0]
-    assert "36 months" in top["content"] or "laptop" in top["content"].lower()
-    assert top["filename"]
-    assert top["page_number"] >= 1
+    v_res = client.post(
+        f"{settings.API_V1_STR}/navigator/documents/validate",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        files={"file": (f"laptop_lifecycle_{uuid.uuid4().hex[:6]}.txt", io.BytesIO(hw_text.encode("utf-8")), "text/plain")},
+    )
+    assert v_res.status_code == 200 and v_res.json()["decision"] == "ACCEPT", v_res.text
+    c_res = client.post(
+        f"{settings.API_V1_STR}/navigator/documents/confirm-upload",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"validation_id": v_res.json()["validation_id"], "access_level": "internal"},
+    )
+    assert c_res.status_code == 200, c_res.text
+    doc_id = c_res.json()["id"]
+    try:
+        res = client.post(
+            f"{settings.API_V1_STR}/navigator/search",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={
+                "query": "How long do staff members keep company laptops before hardware replacement?",
+                "mode": "reranked",
+                "top_k": 3,
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["total_found"] >= 1
+        top = data["results"][0]
+        assert "36 months" in top["content"] or "laptop" in top["content"].lower()
+        assert top["filename"]
+        assert top["page_number"] >= 1
+    finally:
+        client.delete(
+            f"{settings.API_V1_STR}/navigator/documents/{doc_id}",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+        )
 
 
 def test_7_unauthorized_document_exclusion():
