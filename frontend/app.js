@@ -331,6 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const loginEmail = document.getElementById('loginEmail');
   const loginPassword = document.getElementById('loginPassword');
   const roleTabs = document.querySelectorAll('.role-tab');
+  const roleRadios = document.querySelectorAll('input[name="loginRole"]');
   const roleDescText = document.getElementById('roleDescText');
 
   const roleDescriptions = {
@@ -353,6 +354,9 @@ document.addEventListener('DOMContentLoaded', () => {
         t.classList.remove('active');
       }
     });
+    roleRadios.forEach(radio => {
+      radio.checked = radio.value === role;
+    });
     if (roleDescText && roleDescriptions[role]) {
       roleDescText.textContent = roleDescriptions[role];
     }
@@ -368,6 +372,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   roleTabs.forEach(tab => {
     tab.addEventListener('click', () => selectRoleTab(tab.getAttribute('data-role')));
+  });
+  roleRadios.forEach(radio => {
+    radio.addEventListener('change', () => {
+      if (radio.checked) selectRoleTab(radio.value);
+    });
   });
 
   // Automatically pre-fill default active role (Administrator) if fields are empty

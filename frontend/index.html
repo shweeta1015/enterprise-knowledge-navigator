@@ -449,15 +449,88 @@
         </div>
 
 
-        <!-- Role Selector Tab Bar -->
+        <!-- Role Selection Cards -->
         <div class="role-selector-wrap">
-          <label class="form-label">I am signing in as:</label>
-          <div class="role-tabs">
-            <button type="button" class="role-tab active" data-role="admin">Administrator</button>
-            <button type="button" class="role-tab" data-role="knowledge_worker">Knowledge Worker</button>
-            <button type="button" class="role-tab" data-role="analyst">Analyst</button>
-          </div>
-          <small class="role-hint" id="roleDescText">Full system administration, user management, and technical telemetry.</small>
+          <fieldset class="role-fieldset">
+            <legend class="role-cards-heading">Choose Your Role</legend>
+            <div class="role-cards-grid" role="radiogroup" aria-label="Choose Your Role">
+              <label class="role-card role-card--admin role-tab active" data-role="admin">
+                <input type="radio" name="loginRole" value="admin" class="role-card-radio" checked />
+                <div class="role-card-top">
+                  <span class="role-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <path d="m9 12 2 2 4-4" />
+                    </svg>
+                  </span>
+                  <span class="role-card-check" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                    </svg>
+                  </span>
+                </div>
+                <h3 class="role-card-title">Administrator</h3>
+                <p class="role-card-desc">Manage users, control document access, configure permissions and oversee the platform.</p>
+                <ul class="role-card-features">
+                  <li>User Management</li>
+                  <li>Access Control</li>
+                  <li>System Administration</li>
+                </ul>
+              </label>
+
+              <label class="role-card role-card--worker role-tab" data-role="knowledge_worker">
+                <input type="radio" name="loginRole" value="knowledge_worker" class="role-card-radio" />
+                <div class="role-card-top">
+                  <span class="role-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+                      <circle cx="11.5" cy="9.5" r="2.2" />
+                      <path d="m13.2 11.2 1.8 1.8" />
+                    </svg>
+                  </span>
+                  <span class="role-card-check" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                    </svg>
+                  </span>
+                </div>
+                <h3 class="role-card-title">Knowledge Worker</h3>
+                <p class="role-card-desc">Upload documents, discover organizational knowledge and get AI-powered answers from authorized files.</p>
+                <ul class="role-card-features">
+                  <li>Document Upload</li>
+                  <li>AI-Powered Search</li>
+                  <li>Knowledge Discovery</li>
+                </ul>
+              </label>
+
+              <label class="role-card role-card--analyst role-tab" data-role="analyst">
+                <input type="radio" name="loginRole" value="analyst" class="role-card-radio" />
+                <div class="role-card-top">
+                  <span class="role-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 3v18h18" />
+                      <path d="M18 17V9" />
+                      <path d="M13 17V5" />
+                      <path d="M8 17v-3" />
+                    </svg>
+                  </span>
+                  <span class="role-card-check" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                    </svg>
+                  </span>
+                </div>
+                <h3 class="role-card-title">Analyst</h3>
+                <p class="role-card-desc">Explore knowledge graph relationships, monitor retrieval performance and analyze system insights.</p>
+                <ul class="role-card-features">
+                  <li>Knowledge Graph Exploration</li>
+                  <li>Retrieval Analytics</li>
+                  <li>Performance Monitoring</li>
+                </ul>
+              </label>
+            </div>
+          </fieldset>
+          <span class="role-sr-only" id="roleDescText" aria-live="polite">Full system administration, user provisioning, and technical telemetry.</span>
         </div>
 
         <!-- Login Form -->
