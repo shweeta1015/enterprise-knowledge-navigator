@@ -347,7 +347,7 @@ class KnowledgeGraphService:
 
         edges_list = []
         for r in relations:
-            if r.source_entity in nodes_dict or r.target_entity in nodes_dict:
+            if r.source_entity in nodes_dict and r.target_entity in nodes_dict:
                 edges_list.append({
                     "id": r.id,
                     "source": r.source_entity,

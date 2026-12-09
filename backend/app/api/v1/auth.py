@@ -256,15 +256,40 @@ def build_user_response(user: UserRecord, db: Session) -> UserResponse:
     )
 
 
+def user_has_capability(user: Optional[UserRecord], db: Session, capability: str) -> bool:
+    """Returns True if the authenticated user's role grants the requested capability."""
+    if not user:
+        return False
+    if user.role == "admin":
+        return True
+    role = db.query(RoleRecord).filter(RoleRecord.id == user.role).first()
+    if role:
+        perms = role.get_permissions()
+        if "system_admin" in perms or capability in perms:
+            return True
+    return False
+
+
+def enforce_capability_if_authenticated(
+    user: Optional[UserRecord],
+    db: Session,
+    capability: str,
+    detail: str
+) -> None:
+    """Enforces capability RBAC for authenticated callers while preserving unauthenticated API mode."""
+    if user is not None and not user_has_capability(user, db, capability):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=detail
+        )
+
+
 def require_admin(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ) -> UserRecord:
     """Enforces that the authenticated user possesses the 'admin' role or 'system_admin' capability."""
-    if current_user.role == "admin":
-        return current_user
-    role = db.query(RoleRecord).filter(RoleRecord.id == current_user.role).first()
-    if role and "system_admin" in role.get_permissions():
+    if user_has_capability(current_user, db, "system_admin"):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

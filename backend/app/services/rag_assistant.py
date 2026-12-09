@@ -850,7 +850,12 @@ class RagAssistantService:
         is_laptop_replacement = (("laptop" in q_lower or "hardware" in q_lower or "device" in q_lower or "equipment" in q_lower) and ("replace" in q_lower or "cycle" in q_lower or "refresh" in q_lower or "period" in q_lower or "often" in q_lower or "how many" in q_lower))
         is_it_sla = (("it support" in q_lower or "helpdesk" in q_lower or "first-response" in q_lower or "response time" in q_lower or "sla" in q_lower or "ticket" in q_lower or "priority" in q_lower) and ("normal" in q_lower or "priority" in q_lower or "hour" in q_lower or "time" in q_lower or "sla" in q_lower))
         is_at_rest = ("at rest" in q_lower or "stored" in q_lower or ("encryption standard" in q_lower and "network" not in q_lower and "transit" not in q_lower))
-        is_in_transit = ("transit" in q_lower or "network" in q_lower or "sent across" in q_lower or "protocol" in q_lower)
+        is_in_transit = (
+            "transit" in q_lower
+            or "sent across" in q_lower
+            or "tls" in q_lower
+            or ("network" in q_lower and any(w in q_lower for w in ("protect", "encrypt", "data", "protocol", "secure")))
+        )
         is_rotation = ("rotate" in q_lower or "rotation" in q_lower or "how often" in q_lower or "frequency" in q_lower)
         is_owner_key = ("responsible for encryption-key" in q_lower or "responsible for encryption key" in q_lower or "owner of key" in q_lower or ("who" in q_lower and "key" in q_lower and "management" in q_lower))
         is_incident = ("incident" in q_lower or "how soon" in q_lower or "reporting deadline" in q_lower or "24 hours" in q_lower)

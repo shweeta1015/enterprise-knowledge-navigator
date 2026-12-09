@@ -217,3 +217,48 @@ def test_confidential_document_isolation_and_cross_user_access():
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert del_admin.status_code == 200
+
+
+def test_role_capability_backend_enforcement():
+    """Verify backend API routes strictly enforce role capabilities beyond frontend visibility."""
+    admin_token = get_auth_token("admin@eknavigator.com", "Admin@123456")
+    worker_token = get_auth_token("worker@eknavigator.com", "Worker@123456")
+    analyst_token = get_auth_token("analyst@eknavigator.com", "Analyst@123456")
+
+    admin_hdr = {"Authorization": f"Bearer {admin_token}"}
+    worker_hdr = {"Authorization": f"Bearer {worker_token}"}
+    analyst_hdr = {"Authorization": f"Bearer {analyst_token}"}
+
+    # Analyst lacks doc_ingestion capability -> blocked from upload & validation endpoints
+    sample_txt = ("sample.txt", io.BytesIO(b"Enterprise policy test document text for RBAC check."), "text/plain")
+    res_analyst_val = client.post(
+        f"{settings.API_V1_STR}/navigator/documents/validate",
+        headers=analyst_hdr,
+        files={"file": sample_txt},
+    )
+    assert res_analyst_val.status_code == 403
+
+    sample_txt2 = ("sample2.txt", io.BytesIO(b"Enterprise policy test document text for RBAC check."), "text/plain")
+    res_analyst_up = client.post(
+        f"{settings.API_V1_STR}/navigator/documents/upload",
+        headers=analyst_hdr,
+        files={"file": sample_txt2},
+    )
+    assert res_analyst_up.status_code == 403
+
+    # Knowledge Worker lacks knowledge_graph, evaluation, and export_center capabilities
+    assert client.get(f"{settings.API_V1_STR}/navigator/graph", headers=worker_hdr).status_code == 403
+    assert client.post(f"{settings.API_V1_STR}/navigator/evaluate/scenarios", headers=worker_hdr).status_code == 403
+    assert client.get(f"{settings.API_V1_STR}/navigator/evaluate/history", headers=worker_hdr).status_code == 403
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/documents", headers=worker_hdr).status_code == 403
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/evaluations", headers=worker_hdr).status_code == 403
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/audit-logs", headers=worker_hdr).status_code == 403
+
+    # Analyst can explore graph, view evaluation history, and export documents, but NOT admin audit logs
+    assert client.get(f"{settings.API_V1_STR}/navigator/graph", headers=analyst_hdr).status_code == 200
+    assert client.get(f"{settings.API_V1_STR}/navigator/evaluate/history", headers=analyst_hdr).status_code == 200
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/documents?format=json", headers=analyst_hdr).status_code == 200
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/audit-logs", headers=analyst_hdr).status_code == 403
+
+    # Admin retains audit-logs export access
+    assert client.get(f"{settings.API_V1_STR}/workspace/reports/export/audit-logs?format=json", headers=admin_hdr).status_code == 200

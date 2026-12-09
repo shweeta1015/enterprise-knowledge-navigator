@@ -29,7 +29,12 @@ from backend.app.schemas.workspace_extras import (
     ProfileUpdateRequest, PasswordChangeRequest, UserPreferenceUpdate,
     UserPreferenceResponse, UserProfileFullResponse
 )
-from backend.app.api.v1.auth import get_current_user, get_optional_current_user, check_document_access
+from backend.app.api.v1.auth import (
+    get_current_user,
+    get_optional_current_user,
+    check_document_access,
+    user_has_capability,
+)
 from backend.app.api.v1.navigator import get_allowed_document_ids
 
 router = APIRouter()
@@ -617,6 +622,11 @@ def export_documents(
     db: Session = Depends(get_db)
 ):
     """Exports authorized indexed document repository inventory as CSV or JSON."""
+    if not user_has_capability(current_user, db, "export_center"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Export center permission is required."
+        )
     all_docs = db.query(DocumentRecord).order_by(DocumentRecord.created_at.desc()).all()
     docs = [d for d in all_docs if check_document_access(d, current_user, operation="view")]
 
@@ -673,6 +683,11 @@ def export_evaluations(
     db: Session = Depends(get_db)
 ):
     """Exports scenario-based evaluation results as CSV or JSON."""
+    if not user_has_capability(current_user, db, "export_center"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Export center permission is required."
+        )
     runs = db.query(ScenarioEvalRunRecord).order_by(ScenarioEvalRunRecord.run_timestamp.desc()).all()
 
     if format == "json":
@@ -718,9 +733,9 @@ def export_audit_logs(
     current_user: UserRecord = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Exports system telemetry audit logs as CSV or JSON (restricted to Admin/authorized roles)."""
-    if current_user.role not in ("admin", "analyst"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: Authorized role required.")
+    """Exports system telemetry audit logs as CSV or JSON (restricted to Administrator / audit_logs capability)."""
+    if not user_has_capability(current_user, db, "audit_logs"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: Administrator audit log permission required.")
     logs = db.query(SystemLogRecord).order_by(SystemLogRecord.id.desc()).limit(500).all()
 
     if format == "json":

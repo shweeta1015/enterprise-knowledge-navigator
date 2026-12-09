@@ -24,7 +24,12 @@ from backend.app.models.document import (
     DocumentRecord, ChunkRecord, EntityRecord, RelationRecord,
     PendingUploadRecord, AgentExecutionRecord, ScenarioEvalRunRecord
 )
-from backend.app.api.v1.auth import get_optional_current_user, get_current_user, check_document_access
+from backend.app.api.v1.auth import (
+    get_optional_current_user,
+    get_current_user,
+    check_document_access,
+    enforce_capability_if_authenticated,
+)
 from backend.app.services.document_processor import document_processor
 from backend.app.services.vector_index import vector_index_service, RetrievalEngineError
 from backend.app.services.knowledge_graph import knowledge_graph_service
@@ -220,6 +225,12 @@ async def validate_document_upload(
     Runs the LangGraph Document Validation Agent BEFORE accepting a document into the repository.
     Stages valid/review files temporarily in TEMP_UPLOADS_DIR; immediately deletes rejected files.
     """
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "doc_ingestion",
+        "Access denied: Your role does not have permission to upload or validate documents."
+    )
     safe_filename = _sanitize_filename(file.filename)
     ext = Path(safe_filename).suffix.lower()
 
@@ -325,6 +336,12 @@ def confirm_validated_upload(
     Completes ingestion ONLY for files validated as ACCEPT (or MANUAL_REVIEW explicitly approved
     by an authorized Admin). Rejected files are blocked and cannot enter the knowledge base.
     """
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "doc_ingestion",
+        "Access denied: Your role does not have permission to ingest documents."
+    )
     pending = db.query(PendingUploadRecord).filter(PendingUploadRecord.id == payload.validation_id).first()
     if not pending:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Validation session not found or expired.")
@@ -441,6 +458,12 @@ async def upload_document(
     Rejects invalid, blank, corrupted, meaningless, or duplicate documents before
     entering the repository, vector index, or Knowledge Graph.
     """
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "doc_ingestion",
+        "Access denied: Your role does not have permission to upload documents."
+    )
     safe_filename = _sanitize_filename(file.filename)
     ext = Path(safe_filename).suffix.lower()
 
@@ -564,6 +587,12 @@ def delete_document(
     db: Session = Depends(get_db)
 ):
     """Deletes document record, associated chunks, vector index entries, graph data, and file on disk with RBAC checks."""
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "doc_deletion",
+        "Access denied: Your role does not have permission to delete documents."
+    )
     doc = db.query(DocumentRecord).filter(DocumentRecord.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
@@ -615,6 +644,12 @@ def reprocess_document(
     Re-runs validation & extraction, chunking, vector indexing, and knowledge graph extraction
     for an existing document record with RBAC verification.
     """
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "doc_ingestion",
+        "Access denied: Your role does not have permission to reprocess documents."
+    )
     doc = db.query(DocumentRecord).filter(DocumentRecord.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
@@ -896,6 +931,12 @@ def get_knowledge_graph(
     db: Session = Depends(get_db)
 ):
     """Returns interactive Knowledge Graph nodes and edges for exploration, filtered by authorized validated documents."""
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "knowledge_graph",
+        "Access denied: Your role does not have Knowledge Graph exploration permission."
+    )
     allowed_ids = get_allowed_document_ids(db, current_user)
     data = knowledge_graph_service.get_graph_data(db, filter_category=category, allowed_doc_ids=allowed_ids)
     return GraphResponse(**data)
@@ -943,6 +984,12 @@ def run_scenario_evaluation_suite(
     evidence relevance, document & page citations, abstention, RBAC protection,
     evidence verification, distractor handling, and incomplete query handling.
     """
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "evaluation",
+        "Access denied: Your role does not have permission to run evaluation suites."
+    )
     actor = current_user.email if current_user else "System"
     res = evaluation_service.run_scenario_evaluation(db, executed_by=actor)
 
@@ -963,9 +1010,16 @@ def run_scenario_evaluation_suite(
 @router.get("/evaluate/history", summary="Get Scenario Evaluation History")
 def get_evaluation_history(
     limit: int = Query(10, ge=1, le=50),
+    current_user: Optional[UserRecord] = Depends(get_optional_current_user),
     db: Session = Depends(get_db)
 ):
     """Returns historical scenario-based evaluation runs from SQLite."""
+    enforce_capability_if_authenticated(
+        current_user,
+        db,
+        "evaluation",
+        "Access denied: Your role does not have permission to view evaluation history."
+    )
     return evaluation_service.get_scenario_history(db, limit=limit)
 
 

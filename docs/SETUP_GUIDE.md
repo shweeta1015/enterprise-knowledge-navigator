@@ -64,7 +64,7 @@ docker compose up --build
 ## 5. Running Tests & Verification
 
 ```bash
-# Full automated test suite (90 tests across 13 suites)
+# Full automated test suite (91 tests across 13 suites)
 python -m pytest tests -v --tb=short
 
 # End-to-end API, RBAC & database integrity audit (29 checks)

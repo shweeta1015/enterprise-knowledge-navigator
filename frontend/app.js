@@ -190,6 +190,11 @@ document.addEventListener('DOMContentLoaded', () => {
     authView.style.display = 'flex';
     authenticatedAppView.style.display = 'none';
 
+    const authContainer = document.querySelector('.auth-container');
+    if (authContainer) {
+      authContainer.classList.toggle('auth-container--login', mode === 'login');
+    }
+
     if (mode === 'signup') {
       loginCard.style.display = 'none';
       signupCard.style.display = 'block';
@@ -324,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (switchToSignUpLink) switchToSignUpLink.addEventListener('click', (e) => { e.preventDefault(); navigateTo('/signup'); });
   if (switchToLoginLink) switchToLoginLink.addEventListener('click', (e) => { e.preventDefault(); navigateTo('/login'); });
 
-  // Role Selector & Preset Role Sync
+  // Role Selector Sync (preserves entered email/password fields)
   const demoAdminBtn = document.getElementById('demoAdminBtn');
   const demoWorkerBtn = document.getElementById('demoWorkerBtn');
   const demoAnalystBtn = document.getElementById('demoAnalystBtn');
@@ -335,38 +340,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const roleDescText = document.getElementById('roleDescText');
 
   const roleDescriptions = {
-    admin: "Full system administration, user provisioning, and technical telemetry.",
-    knowledge_worker: "Search enterprise repository, ask questions, and explore citations.",
-    analyst: "Explore knowledge graph topology, evaluate benchmarks, and review analytics."
+    admin: "Manage users, documents, access controls, system configurations and platform security.",
+    knowledge_worker: "Upload documents, discover organizational knowledge and get AI-powered answers from authorized files.",
+    analyst: "Explore knowledge graph insights, evaluate retrieval performance and review system analytics."
   };
 
-  const roleCredentials = {
-    admin: { email: 'admin@eknavigator.com', password: 'Admin@123456' },
-    knowledge_worker: { email: 'worker@eknavigator.com', password: 'Worker@123456' },
-    analyst: { email: 'analyst@eknavigator.com', password: 'Analyst@123456' }
-  };
+  function getSelectedLoginRole() {
+    const checkedRadio = document.querySelector('input[name="loginRole"]:checked');
+    if (checkedRadio && checkedRadio.value) return checkedRadio.value;
+    const activeTab = document.querySelector('.role-tab.active');
+    return activeTab ? activeTab.getAttribute('data-role') : 'admin';
+  }
 
   function selectRoleTab(role) {
+    if (!role) return;
     roleTabs.forEach(t => {
-      if (t.getAttribute('data-role') === role) {
-        t.classList.add('active');
-      } else {
-        t.classList.remove('active');
-      }
+      t.classList.toggle('active', t.getAttribute('data-role') === role);
     });
     roleRadios.forEach(radio => {
       radio.checked = radio.value === role;
     });
     if (roleDescText && roleDescriptions[role]) {
       roleDescText.textContent = roleDescriptions[role];
-    }
-    // Synchronize credentials with selected role for seamless switching
-    if (roleCredentials[role] && loginEmail && loginPassword) {
-      const knownDemoEmails = ['admin@eknavigator.com', 'worker@eknavigator.com', 'analyst@eknavigator.com', ''];
-      if (knownDemoEmails.includes(loginEmail.value.trim())) {
-        loginEmail.value = roleCredentials[role].email;
-        loginPassword.value = roleCredentials[role].password;
-      }
     }
   }
 
@@ -379,15 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Automatically pre-fill default active role (Administrator) if fields are empty
-  if (loginEmail && !loginEmail.value.trim()) {
-    loginEmail.value = roleCredentials.admin.email;
-    if (loginPassword && !loginPassword.value) {
-      loginPassword.value = roleCredentials.admin.password;
-    }
-  }
-
-  // Preserve backwards compatibility if demo buttons are accessed programmatically
+  // Preserve backwards compatibility if programmatic triggers are invoked
   if (demoAdminBtn) {
     demoAdminBtn.addEventListener('click', () => selectRoleTab('admin'));
   }
@@ -812,6 +799,7 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify({
             email: loginEmail.value.trim(),
             password: loginPassword.value,
+            preferred_role: getSelectedLoginRole(),
             remember_me: document.getElementById('loginRememberMe').checked
           })
         });
@@ -1013,14 +1001,27 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Role-tailored overview containers on Overview dashboard
+    // Role-tailored overview containers & upload/export capability controls
+    const canIngest = isAdmin || userPerms.includes('doc_ingestion');
+    const canViewAudit = isAdmin || userPerms.includes('audit_logs');
+
     const adminDash = document.getElementById('adminDashboardContainer');
     const analystDash = document.getElementById('analystDashboardContainer');
     const workerDash = document.getElementById('workerDashboardContainer');
+    const docUploadCard = document.getElementById('docUploadCard');
+    const bannerUploadEl = document.getElementById('bannerUploadBtn');
+    const dashUploadEl = document.getElementById('dashUploadBtn');
+    const navDocsLabel = document.querySelector('#navItemDocuments span:last-child');
+    const exportAuditLogsCard = document.getElementById('exportAuditLogsCard');
 
     if (adminDash) adminDash.style.display = isAdmin ? 'block' : 'none';
     if (analystDash) analystDash.style.display = isAnalyst ? 'block' : 'none';
     if (workerDash) workerDash.style.display = isWorker ? 'block' : 'none';
+    if (docUploadCard) docUploadCard.style.display = canIngest ? 'block' : 'none';
+    if (bannerUploadEl) bannerUploadEl.style.display = canIngest ? 'inline-flex' : 'none';
+    if (dashUploadEl) dashUploadEl.style.display = canIngest ? 'inline-flex' : 'none';
+    if (navDocsLabel) navDocsLabel.textContent = canIngest ? 'Documents & Upload' : 'Documents Library';
+    if (exportAuditLogsCard) exportAuditLogsCard.style.display = canViewAudit ? 'flex' : 'none';
   }
 
   // ============================================================================
@@ -1125,7 +1126,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let currentActiveView = 'dashboard';
 
+  function canAccessView(viewName) {
+    if (!currentUser) return true;
+    const perms = currentUser.permissions || [];
+    const isAdmin = currentUser.role === 'admin' || perms.includes('system_admin');
+    if (isAdmin) return true;
+    if (['users', 'roles', 'audit', 'system'].includes(viewName)) return false;
+    const isAnalyst = currentUser.role === 'analyst' || perms.includes('knowledge_graph') || perms.includes('evaluation');
+    if (['graph', 'evaluation', 'reports'].includes(viewName) && !isAnalyst && !perms.includes('export_center')) {
+      return false;
+    }
+    return true;
+  }
+
   function switchView(viewName) {
+    if (!canAccessView(viewName)) {
+      viewName = 'dashboard';
+    }
     currentActiveView = viewName;
     navItems.forEach(i => i.classList.remove('active'));
     navSubitems.forEach(s => s.classList.remove('active'));
@@ -2215,10 +2232,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const errMsg = (doc && doc.error_message) ? doc.error_message : '';
 
     if (fn.toLowerCase().includes('zero_text') || fn.toLowerCase().includes('blank') || errMsg.toLowerCase().includes('no extractable text') || errMsg.toLowerCase().includes('scanned') || errMsg.toLowerCase().includes('empty')) {
-      if (sumEl) sumEl.textContent = 'Extraction Limitation: Scanned Image or Zero Digital Text Layer';
-      if (techEl) techEl.textContent = `The file was stored securely, but text extraction engines (PyPDF2) retrieved 0 characters. This occurs when a PDF contains pure rasterized images without an underlying OCR text layer. Diagnostic message: "${errMsg || 'PDF document contains no extractable text. Scanned image-only PDFs require OCR processing.'}"`;
+      if (sumEl) sumEl.textContent = 'Extraction Limitation: Image-Only or Zero Digital Text Layer';
+      if (techEl) techEl.textContent = `The PDF text parser (pypdf) retrieved 0 embedded characters. Image-based PDFs are inspected by the Vision-Language Model (Gemini VLM) when configured. Diagnostic message: "${errMsg || 'PDF document contains no extractable text.'}"`;
       if (resList) resList.innerHTML = `
-        <li><strong>OCR Pre-Processing:</strong> Run Optical Character Recognition (OCR) using tools such as Tesseract OCR or Adobe Acrobat to create an embedded text layer before uploading.</li>
+        <li><strong>Visual Document Understanding (VLM):</strong> Configure the backend Gemini VLM key so visual/image pages are inspected automatically, or export the source as a digital text PDF.</li>
         <li><strong>Native Text Export:</strong> Re-export the source document directly as a digital PDF from Microsoft Word, Google Docs, or LaTeX.</li>
         <li><strong>Action:</strong> If you updated the underlying file, click "Reprocess Document" below; otherwise delete this entry to keep the repository clean.</li>
       `;
@@ -2529,9 +2546,11 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         }).join('');
       } else {
+        searchCountSubtitle.textContent = 'Search unavailable (see error details below)';
         searchResultsList.innerHTML = `<p style="color: var(--danger);">Search Error: ${escapeHtml(data.detail)}</p>`;
       }
     } catch (e) {
+      searchCountSubtitle.textContent = 'Search failed due to a network error';
       searchResultsList.innerHTML = `<p style="color: var(--danger);">Network Error: ${escapeHtml(e.message)}</p>`;
     } finally {
       if (executeSearchBtn) executeSearchBtn.disabled = false;
@@ -2715,21 +2734,24 @@ document.addEventListener('DOMContentLoaded', () => {
       PRODUCT: "#3B57DB"
     };
 
+    const nodeIds = new Set(nodesData.map(n => n.id));
+    const safeEdges = (edgesData || []).filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+
     const simulation = d3.forceSimulation(nodesData)
-      .force("link", d3.forceLink(edgesData).id(d => d.id).distance(100))
+      .force("link", d3.forceLink(safeEdges).id(d => d.id).distance(100))
       .force("charge", d3.forceManyBody().strength(-240))
       .force("center", d3.forceCenter(width / 2, height / 2));
 
     const link = g.append("g")
       .selectAll("line")
-      .data(edgesData)
+      .data(safeEdges)
       .enter().append("line")
       .attr("stroke", "#E6E8F2")
       .attr("stroke-width", 1.5);
 
     const linkText = g.append("g")
       .selectAll("text")
-      .data(edgesData)
+      .data(safeEdges)
       .enter().append("text")
       .attr("font-size", "9px")
       .attr("fill", "#687086")

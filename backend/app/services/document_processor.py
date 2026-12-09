@@ -81,7 +81,7 @@ class DocumentProcessingService:
                         "text": cleaned
                     })
                 if not any(p["text"] for p in pages):
-                    raise ValueError("PDF document contains no extractable text. Scanned image-only PDFs require OCR processing.")
+                    raise ValueError("PDF document contains no extractable text; visual document understanding (VLM) is required for image-based pages.")
         except Exception as e:
             logger.error(f"Failed to extract PDF text from {file_path.name}: {e}")
             raise ValueError(f"Corrupted or unreadable PDF: {str(e)}")

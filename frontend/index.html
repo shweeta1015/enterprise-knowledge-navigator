@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Enterprise Knowledge Navigator | Grounded GraphRAG & Semantic Retrieval Platform</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M7 10C7 8.9 7.9 8 9 8H14.5C15.3 8 16 8.7 16 9.5V23C16 23.5 15.4 24 14.9 23.8C13.2 23.2 10.8 22.8 8 23.5C7.4 23.6 7 23.2 7 22.6V10Z' fill='white' fill-opacity='0.9'/%3E%3Cpath d='M25 10C25 8.9 24.1 8 23 8H17.5C16.7 8 16 8.7 16 9.5V23C16 23.5 16.6 24 17.1 23.8C18.8 23.2 21.2 22.8 24 23.5C24.6 23.6 25 23.2 25 22.6V10Z' fill='white' fill-opacity='0.75'/%3E%3Cline x1='16' y1='8.5' x2='16' y2='23' stroke='%230F766E' stroke-width='1.2' stroke-linecap='round'/%3E%3Cline x1='11' y1='13' x2='16' y2='16' stroke='%23A7C4B5' stroke-width='1.2' stroke-linecap='round'/%3E%3Cline x1='21' y1='12' x2='16' y2='16' stroke='%23A7C4B5' stroke-width='1.2' stroke-linecap='round'/%3E%3Cline x1='16' y1='16' x2='20' y2='19' stroke='%23A7C4B5' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='13' r='1.6' fill='%23E4F3EE' stroke='%230F766E' stroke-width='0.8'/%3E%3Ccircle cx='21' cy='12' r='1.6' fill='%23E4F3EE' stroke='%230F766E' stroke-width='0.8'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%2314B8A6' stroke='white' stroke-width='1'/%3E%3Ccircle cx='20' cy='19' r='1.4' fill='%23E4F3EE' stroke='%230F766E' stroke-width='0.8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=20261209">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -415,8 +415,7 @@
   <!-- 2. AUTHENTICATION VIEW (Login & Sign Up Screens)                        -->
   <!-- ======================================================================= -->
   <div id="authView" class="auth-wrapper" style="display: none;">
-    <div class="auth-container">
-      
+    <div class="auth-container auth-container--login">
       <!-- Back to Landing Link -->
       <a href="#" id="authBackToLanding" class="back-link">← Back to Public Website</a>
 
@@ -424,7 +423,7 @@
       <div id="loginCard" class="auth-card">
         <div class="auth-header">
           <div class="brand-logo-icon center">
-            <svg class="ek-logo-svg" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg class="ek-logo-svg" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect width="32" height="32" rx="8" fill="url(#ekLogoGradLogin)" />
               <path d="M7 10C7 8.9 7.9 8 9 8H14.5C15.3 8 16 8.7 16 9.5V23C16 23.5 15.4 24 14.9 23.8C13.2 23.2 10.8 22.8 8 23.5C7.4 23.6 7 23.2 7 22.6V10Z" fill="white" fill-opacity="0.9" />
               <path d="M25 10C25 8.9 24.1 8 23 8H17.5C16.7 8 16 8.7 16 9.5V23C16 23.5 16.6 24 17.1 23.8C18.8 23.2 21.2 22.8 24 23.5C24.6 23.6 25 23.2 25 22.6V10Z" fill="white" fill-opacity="0.75" />
@@ -448,29 +447,29 @@
           <p class="subtitle">Access your enterprise knowledge discovery console</p>
         </div>
 
-
         <!-- Role Selection Cards -->
         <div class="role-selector-wrap">
           <fieldset class="role-fieldset">
             <legend class="role-cards-heading">Choose Your Role</legend>
-            <div class="role-cards-grid" role="radiogroup" aria-label="Choose Your Role">
+            <div class="role-cards-grid">
               <label class="role-card role-card--admin role-tab active" data-role="admin">
                 <input type="radio" name="loginRole" value="admin" class="role-card-radio" checked />
                 <div class="role-card-top">
                   <span class="role-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      <path d="m9 12 2 2 4-4" />
+                      <circle cx="12" cy="11" r="2" />
+                      <path d="M12 13v3" />
                     </svg>
                   </span>
                   <span class="role-card-check" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
                     </svg>
                   </span>
                 </div>
                 <h3 class="role-card-title">Administrator</h3>
-                <p class="role-card-desc">Manage users, control document access, configure permissions and oversee the platform.</p>
+                <p class="role-card-desc">Manage users, documents, access controls, system configurations and platform security.</p>
                 <ul class="role-card-features">
                   <li>User Management</li>
                   <li>Access Control</li>
@@ -482,14 +481,14 @@
                 <input type="radio" name="loginRole" value="knowledge_worker" class="role-card-radio" />
                 <div class="role-card-top">
                   <span class="role-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
-                      <circle cx="11.5" cy="9.5" r="2.2" />
-                      <path d="m13.2 11.2 1.8 1.8" />
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                      <path d="M9 7h6" />
+                      <path d="M9 11h4" />
                     </svg>
                   </span>
                   <span class="role-card-check" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
                     </svg>
                   </span>
@@ -507,7 +506,7 @@
                 <input type="radio" name="loginRole" value="analyst" class="role-card-radio" />
                 <div class="role-card-top">
                   <span class="role-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 3v18h18" />
                       <path d="M18 17V9" />
                       <path d="M13 17V5" />
@@ -515,22 +514,22 @@
                     </svg>
                   </span>
                   <span class="role-card-check" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
                     </svg>
                   </span>
                 </div>
                 <h3 class="role-card-title">Analyst</h3>
-                <p class="role-card-desc">Explore knowledge graph relationships, monitor retrieval performance and analyze system insights.</p>
+                <p class="role-card-desc">Explore knowledge graph insights, evaluate retrieval performance and review system analytics.</p>
                 <ul class="role-card-features">
-                  <li>Knowledge Graph Exploration</li>
+                  <li>Knowledge Graph</li>
                   <li>Retrieval Analytics</li>
-                  <li>Performance Monitoring</li>
+                  <li>Performance Insights</li>
                 </ul>
               </label>
             </div>
           </fieldset>
-          <span class="role-sr-only" id="roleDescText" aria-live="polite">Full system administration, user provisioning, and technical telemetry.</span>
+          <span class="role-sr-only" id="roleDescText" aria-live="polite">Manage users, documents, access controls, system configurations and platform security.</span>
         </div>
 
         <!-- Login Form -->
@@ -1101,7 +1100,7 @@
                   <h3 style="display: flex; align-items: center; gap: 0.5rem;">
                     <span>🔬</span> <span>Knowledge Analyst Intelligence Suite</span>
                   </h3>
-                  <p class="subtitle">Graph traversal, quantitative RAG accuracy evaluation, and repository exports</p>
+                  <p class="subtitle">Graph traversal, scenario-based RAG &amp; agent evaluation, and repository exports</p>
                 </div>
               </div>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 0.5rem;">
@@ -1113,7 +1112,7 @@
                 <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('evaluation')">
                   <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">📈</div>
                   <strong>Evaluation Suite</strong>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Execute quantitative retrieval benchmark runs</div>
+                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Execute scenario-based agent &amp; retrieval verification runs</div>
                 </div>
                 <div style="background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; cursor: pointer; transition: transform 0.15s ease;" onclick="window.switchView('reports')">
                   <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">📑</div>
@@ -1287,7 +1286,7 @@
         <!-- VIEW 3: DOCUMENT LIBRARY & VALIDATION AGENT (Admin & Worker)        -->
         <!-- =================================================================== -->
         <section id="view-documents" class="app-view">
-          <div class="card">
+          <div class="card" id="docUploadCard">
             <div class="card-title-group">
               <div>
                 <h3>Upload Enterprise Documents</h3>
@@ -2151,7 +2150,7 @@
               </div>
 
               <!-- Export Card 3: Operational Audit Logs -->
-              <div class="export-card">
+              <div class="export-card" id="exportAuditLogsCard">
                 <div class="export-icon">🛡️</div>
                 <div class="export-content">
                   <h4>Operational Audit Logs</h4>
@@ -2172,30 +2171,8 @@
 
 
   <!-- ======================================================================= -->
-  <!-- 4. MODALS (Forgot Password, Provision User, Document Preview)           -->
+  <!-- 4. MODALS (Provision User, Document Preview)                            -->
   <!-- ======================================================================= -->
-  
-  <!-- Forgot Password Modal -->
-  <div id="forgotPasswordModal" class="modal-overlay" style="display: none;">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Password Reset Information</h3>
-        <button type="button" class="modal-close-btn" id="closeForgotModalBtn">✕</button>
-      </div>
-      <div class="modal-body">
-        <p>In accordance with enterprise security standards, self-service password recovery requires authorization from an active system administrator.</p>
-        <p style="margin-top: 0.75rem;">Default Demo Credentials available for immediate access:</p>
-        <ul style="margin-top: 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; color: var(--text-main);">
-          <li><strong>Administrator:</strong> <code>admin@eknavigator.com</code> / <code>Admin@123456</code></li>
-          <li><strong>Knowledge Worker:</strong> <code>worker@eknavigator.com</code> / <code>Worker@123456</code></li>
-          <li><strong>Analyst:</strong> <code>analyst@eknavigator.com</code> / <code>Analyst@123456</code></li>
-        </ul>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="ackForgotModalBtn">Got It</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Provision User Modal (Admin Only) -->
   <div id="provisionUserModal" class="modal-overlay" style="display: none;">
@@ -2461,21 +2438,21 @@
       <div class="modal-body">
         <div style="background: #FFF5F5; border: 1px solid #FED7D7; border-radius: var(--radius-sm); padding: 0.85rem 1rem; margin-bottom: 1rem;">
           <div style="font-weight: 700; color: #C24141; margin-bottom: 0.25rem;" id="docErrorFileName">zero_text_scanned.pdf</div>
-          <div style="font-size: 0.85rem; color: #742A2A;" id="docErrorSummaryText">Extraction Error: Scanned image-only PDF requires OCR processing.</div>
+          <div style="font-size: 0.85rem; color: #742A2A;" id="docErrorSummaryText">Extraction Limitation: PDF contains no embedded digital text.</div>
         </div>
 
         <div style="margin-bottom: 1rem;">
           <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 0.35rem; color: var(--text-color);">Technical Diagnostic Details</h4>
           <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;" id="docErrorTechnicalDetail">
-            The document stream contains 0 extractable digital text characters. The file is either a scanned image, rasterized PDF without an embedded text layer, or has corrupt internal cross-reference tables.
+            The document stream contains 0 extractable digital text characters. Image-based PDFs require Vision-Language Model (VLM) inspection or re-exporting with embedded text before full indexing.
           </p>
         </div>
 
         <div style="background: var(--bg-lavender); border-radius: var(--radius-sm); padding: 0.85rem 1rem; margin-bottom: 1rem; border-left: 3px solid var(--primary);">
           <div style="font-weight: 700; font-size: 0.85rem; color: var(--primary); margin-bottom: 0.25rem;">💡 Recommended Resolution</div>
           <ul style="font-size: 0.85rem; color: var(--text-muted); margin: 0; padding-left: 1.25rem; line-height: 1.5;" id="docErrorResolutionList">
-            <li>For scanned/image PDFs: Convert using OCR (e.g., Adobe Acrobat, Tesseract OCR) to generate a searchable text layer before upload.</li>
-            <li>For corrupted files: Re-export the document as a clean standard PDF.</li>
+            <li>For image-based PDFs: Enable the backend Gemini Vision-Language Model (VLM) configuration so visual content is inspected automatically, or export as a digital text PDF.</li>
+            <li>For corrupted files: Re-export the document as a clean standard PDF, DOCX, or TXT file.</li>
             <li>Once updated, use the Reprocess button below or delete and re-upload the file.</li>
           </ul>
         </div>
@@ -2493,6 +2470,6 @@
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=20261209"></script>
 </body>
 </html>

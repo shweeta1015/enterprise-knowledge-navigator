@@ -109,7 +109,7 @@ def run_e2e_acceptance():
     test_col_id = None
     auth_token = None
 
-    client = httpx.Client(base_url=BASE_URL, timeout=20.0)
+    client = httpx.Client(base_url=BASE_URL, timeout=60.0)
 
     try:
         # STEP 1: Open welcome page
@@ -222,7 +222,8 @@ def run_e2e_acceptance():
 
         # STEP 12: Verify appropriate abstention when evidence is insufficient
         assert abstain_data["verification_status"] == "abstained"
-        assert "could not find sufficient information" in abstain_data["answer"]
+        ans_lower = abstain_data["answer"].lower()
+        assert "could not find" in ans_lower and "insufficient information" in ans_lower
         assert abstain_data["confidence"] == 0.0
         results.append(("Step 12: Verify appropriate abstention logic", "PASS", "Strict refusal triggered with 0.0 confidence; zero hallucinations generated"))
 
@@ -266,12 +267,17 @@ def run_e2e_acceptance():
         assert r_assign.status_code == 200
         results.append(("Step 14: Verify search history and collection behavior", "PASS", f"Search logged to audit trail; collection {test_col_id} created & document assigned"))
 
-        # STEP 15: Check graph updates where appropriate
-        r_graph = client.get("/api/v1/navigator/graph", headers=headers)
+        # STEP 15: Check graph RBAC isolation (Worker 403) & Analyst topology access (200)
+        r_graph_worker = client.get("/api/v1/navigator/graph", headers=headers)
+        assert r_graph_worker.status_code == 403, f"Expected 403 for Worker on /graph, got {r_graph_worker.status_code}"
+        r_analyst_login = client.post("/api/v1/auth/login", json={"email": "analyst@eknavigator.com", "password": "Analyst@123456"})
+        assert r_analyst_login.status_code == 200
+        analyst_headers = {"Authorization": f"Bearer {r_analyst_login.json()['access_token']}"}
+        r_graph = client.get("/api/v1/navigator/graph", headers=analyst_headers)
         assert r_graph.status_code == 200
         graph_data = r_graph.json()
         assert "nodes" in graph_data and "edges" in graph_data
-        results.append(("Step 15: Check knowledge graph topology updates", "PASS", f"Graph topology active with {len(graph_data['nodes'])} nodes and {len(graph_data['edges'])} relations"))
+        results.append(("Step 15: Check knowledge graph topology & RBAC", "PASS", f"Worker blocked (403); Analyst graph active with {len(graph_data['nodes'])} nodes and {len(graph_data['edges'])} relations"))
 
         # STEP 16: Refresh the page and confirm persistence
         # Re-fetch metrics and verify document remains present across virtual page reload

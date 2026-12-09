@@ -548,8 +548,12 @@ def test_rbac_across_all_three_roles_and_modules():
             assert unique_secret not in a_res["answer"], f"{role_name} leaked via Ask AI"
             assert not any(c["document_id"] == doc_id for c in a_res["sources"])
 
-            exp_json = client.get(f"{settings.API_V1_STR}/workspace/reports/export/documents?format=json", headers=h).json()
-            assert not any(d["id"] == doc_id for d in exp_json), f"{role_name} leaked via Export"
+            exp_res = client.get(f"{settings.API_V1_STR}/workspace/reports/export/documents?format=json", headers=h)
+            if role_name == "knowledge_worker":
+                assert exp_res.status_code == 403
+            else:
+                assert exp_res.status_code == 200
+                assert not any(d["id"] == doc_id for d in exp_res.json()), f"{role_name} leaked via Export"
     finally:
         _cleanup_doc(doc_id, admin_tok)
 

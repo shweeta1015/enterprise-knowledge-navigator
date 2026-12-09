@@ -8,7 +8,9 @@ Implements:
 - Strict RBAC Document & User Permission Filtering
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import math
 import os
@@ -17,6 +19,10 @@ import re
 import threading
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple, Set
+
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("TQDM_DISABLE", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 import faiss
 import numpy as np
@@ -90,11 +96,13 @@ class VectorIndexService:
     @staticmethod
     def _configure_cpu_model_env():
         """Prevents Windows console/DEVNULL tqdm [Errno 22] errors during weight loading."""
-        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-        os.environ.setdefault("TQDM_DISABLE", "1")
+        os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+        os.environ["TQDM_DISABLE"] = "1"
+        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
         try:
             from transformers.utils import logging as hf_logging
             hf_logging.disable_progress_bar()
+            hf_logging.set_verbosity_error()
         except Exception:
             pass
 
@@ -109,10 +117,12 @@ class VectorIndexService:
                 self._configure_cpu_model_env()
                 from sentence_transformers import SentenceTransformer
 
-                try:
-                    model = SentenceTransformer(self.embedding_model_name, device="cpu", local_files_only=True)
-                except Exception:
-                    model = SentenceTransformer(self.embedding_model_name, device="cpu")
+                sink_out, sink_err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(sink_out), contextlib.redirect_stderr(sink_err):
+                    try:
+                        model = SentenceTransformer(self.embedding_model_name, device="cpu", local_files_only=True)
+                    except Exception:
+                        model = SentenceTransformer(self.embedding_model_name, device="cpu")
                 self._embedding_model = model
                 self._embedding_load_error = None
                 logger.info(f"Loaded SentenceTransformer model '{self.embedding_model_name}' on CPU.")
@@ -133,10 +143,12 @@ class VectorIndexService:
                 self._configure_cpu_model_env()
                 from sentence_transformers import CrossEncoder
 
-                try:
-                    reranker = CrossEncoder(self.reranker_model_name, device="cpu", local_files_only=True)
-                except Exception:
-                    reranker = CrossEncoder(self.reranker_model_name, device="cpu")
+                sink_out, sink_err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(sink_out), contextlib.redirect_stderr(sink_err):
+                    try:
+                        reranker = CrossEncoder(self.reranker_model_name, device="cpu", local_files_only=True)
+                    except Exception:
+                        reranker = CrossEncoder(self.reranker_model_name, device="cpu")
                 self._cross_encoder = reranker
                 self._reranker_load_error = None
                 logger.info(f"Loaded CrossEncoder model '{self.reranker_model_name}' on CPU.")
@@ -268,13 +280,15 @@ class VectorIndexService:
 
         if texts_to_encode:
             model = self.get_embedding_model()
-            new_vecs = model.encode(
-                texts_to_encode,
-                batch_size=32,
-                show_progress_bar=False,
-                convert_to_numpy=True,
-                normalize_embeddings=False,
-            )
+            sink_out, sink_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(sink_out), contextlib.redirect_stderr(sink_err):
+                new_vecs = model.encode(
+                    texts_to_encode,
+                    batch_size=32,
+                    show_progress_bar=False,
+                    convert_to_numpy=True,
+                    normalize_embeddings=False,
+                )
             new_vecs = np.asarray(new_vecs, dtype=np.float32)
             for h, vec in zip(hashes_to_encode, new_vecs):
                 self.embedding_cache[h] = vec.astype(np.float32)
@@ -288,12 +302,14 @@ class VectorIndexService:
         if not query or not query.strip():
             raise ValueError("Query must be a non-empty string.")
         model = self.get_embedding_model()
-        q_vec = model.encode(
-            [query.strip()],
-            show_progress_bar=False,
-            convert_to_numpy=True,
-            normalize_embeddings=False,
-        )
+        sink_out, sink_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(sink_out), contextlib.redirect_stderr(sink_err):
+            q_vec = model.encode(
+                [query.strip()],
+                show_progress_bar=False,
+                convert_to_numpy=True,
+                normalize_embeddings=False,
+            )
         return np.ascontiguousarray(np.asarray(q_vec, dtype=np.float32))
 
     # ------------------------------------------------------------------
@@ -507,7 +523,9 @@ class VectorIndexService:
 
         reranker = self.get_cross_encoder()
         pairs = [(query.strip(), c.get("content", "")) for c in candidates]
-        raw_logits = reranker.predict(pairs, show_progress_bar=False)
+        sink_out, sink_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(sink_out), contextlib.redirect_stderr(sink_err):
+            raw_logits = reranker.predict(pairs, show_progress_bar=False)
 
         reranked: List[Dict[str, Any]] = []
         for cand, raw_score in zip(candidates, raw_logits):

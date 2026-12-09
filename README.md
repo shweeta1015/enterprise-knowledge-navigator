@@ -93,7 +93,7 @@ Institutional policies, handbooks, and technical manuals frequently live across 
 +-------------------------------------------------------------------------+
 ```
 
-Detailed diagrams and node specifications are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Detailed diagrams and node specifications are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AI_AGENTS.md](docs/AI_AGENTS.md), and [docs/RETRIEVAL_PIPELINE.md](docs/RETRIEVAL_PIPELINE.md).
 
 ---
 
@@ -160,12 +160,12 @@ See [docs/TECH_STACK.md](docs/TECH_STACK.md) for package roles.
 ### Role Capabilities & Backend Enforcement
 | Role | Access Scope |
 | :--- | :--- |
-| **Administrator** | User & custom role provisioning, audit logs, system health, uploads/deletions, validation overrides, and authorized documents |
-| **Knowledge Worker** | Validated document uploads, neural search, Ask AI, Knowledge Graph viewing, collections, and saved insights on permitted documents |
-| **Analyst** | Neural search, Ask AI, interactive Knowledge Graph & GraphRAG analysis, 10-scenario evaluation suite, and analytics exports on permitted documents |
+| **Administrator** | User & custom role provisioning, audit logs, system health, uploads/deletions, validation overrides, Knowledge Graph, evaluations, exports, and authorized documents |
+| **Knowledge Worker** | Validated document uploads & deletions, neural search, Ask AI, collections, and saved insights/history on permitted documents (blocked from Knowledge Graph, Evaluation, Exports, and Admin endpoints) |
+| **Analyst** | Neural search, interactive Knowledge Graph & GraphRAG exploration, 10-scenario evaluation suite, and document/evaluation CSV/JSON exports on permitted documents (blocked from uploads, deletions, Audit Logs, and Admin endpoints) |
 
 ### Security Controls
-- **Zero-Trust Backend Auth**: Selecting a role card on `/login` only pre-fills convenience demo emails in dev; actual role & permissions come exclusively from signed Bearer JWTs and SQLite user/role records.
+- **Zero-Trust Backend Auth**: Selecting a role card on `/login` sets UI context and passes an optional `preferred_role` hint without hardcoding or clearing entered credentials; actual role and permissions are resolved strictly from signed Bearer JWTs and SQLite user/role records, and every capability-gated endpoint checks role permissions in the backend.
 - **Document ACL Isolation**: Documents store `owner_id`, `access_level` (`public`, `internal`, `confidential`, `restricted`), and `allowed_roles`. Access checks are enforced across Search, Ask AI, GraphRAG, Previews, Downloads, Deletions, Collections, Saved Answers, History, Agent Activity logs, and Exports.
 - **Input & Secret Hygiene**: Magic-byte + extension checks, 25 MB upload caps, filename sanitization, salted `bcrypt` hashes, OTP brute-force limits, prompt-injection defense, and `.gitignore` exclusion of `.env` and `*.db`.
 
@@ -190,9 +190,11 @@ enterprise-knowledge-navigator/
 │   ├── index.html                          # Single-page UI layout
 │   ├── style.css                           # Light theme design system & role cards
 │   └── app.js                              # Client router, views & D3.js Knowledge Graph
-├── tests/                                  # 90 automated pytest tests across 13 suites
+├── tests/                                  # 91 automated pytest tests across 13 suites
 ├── docs/
 │   ├── ARCHITECTURE.md                     # Detailed system, agent & retrieval architecture
+│   ├── AI_AGENTS.md                        # LangGraph Validation & Retrieval agent specs
+│   ├── RETRIEVAL_PIPELINE.md               # Sentence Transformer, FAISS L2 & Cross-Encoder guide
 │   ├── TECH_STACK.md                       # Verified component breakdown
 │   ├── SETUP_GUIDE.md                      # Installation, config & execution guide
 │   ├── diagrams/                           # Architectural & pipeline PNG diagrams
@@ -276,12 +278,19 @@ cp .env.example .env
 docker compose up --build
 ```
 
+### API Documentation Endpoints
+Interactive OpenAPI documentation is served automatically at `/docs` (Swagger UI) and `/redoc` (ReDoc):
+- **Auth & Governance (`/api/v1/auth`)**: `/login`, `/register`, `/me`, `/my-permissions`, `/users`, `/users/provision`, `/admin/roles`, `/admin/audit-logs`, `/admin/system-health`, OTP password recovery (`/forgot-password/*`).
+- **Validation, Search, Q&A & Graph (`/api/v1/navigator`)**: `/documents/validate`, `/documents/confirm-upload`, `/documents/upload`, `/documents`, `/documents/{id}/preview|download|reprocess`, `/search`, `/ask`, `/graph`, `/agents/activity`, `/evaluate/scenarios`, `/evaluate/history`, `/dashboard/metrics`.
+- **Workspace & Exports (`/api/v1/workspace`)**: `/collections`, `/saved-answers`, `/search-history`, `/notifications`, `/profile/*`, `/reports/export/documents|evaluations|audit-logs`.
+- **ML Diagnostics (`/api/v1/ml`) & Health (`/api/v1/health`)**: `/ml/similarity`, `/ml/cluster`, `/health`, `/system/info`, `/ping`.
+
 ---
 
 ## 12. Running Tests & Quality Checks
 
 ```bash
-# Complete automated test suite (90 tests)
+# Complete automated test suite (91 tests)
 python -m pytest tests -v --tb=short
 
 # End-to-end API, RBAC, search & database audit (29 checks)
