@@ -15,10 +15,11 @@ class SimilarityResultItem(BaseModel):
     document_index: int
     text: str
     similarity_score: float
+    l2_distance: Optional[float] = None
 
 
 class SimilarityResponse(BaseModel):
-    algorithm: str = "TF-IDF + Cosine Similarity (scikit-learn)"
+    algorithm: str = "Sentence Transformer Embeddings + Euclidean L2 Distance"
     query: str
     total_evaluated: int
     results: List[SimilarityResultItem]

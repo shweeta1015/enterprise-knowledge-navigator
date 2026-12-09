@@ -1,19 +1,22 @@
 """
 Agent 2: Retrieval and Answer Agent (LangGraph Orchestrated).
-Coordinates the full question-answering lifecycle with RBAC enforcement,
-tool-based retrieval (Keyword, Semantic, Hybrid RRF, GraphRAG), explicit
-Evidence Verification, retry/fallback branching, and safe abstention.
+Coordinates the complete question-answering pipeline using Sentence Transformers,
+FAISS L2 Euclidean retrieval, Cross-Encoder reranking, GraphRAG relational expansion,
+RBAC enforcement, and multi-point citation/evidence verification.
 
 LangGraph StateGraph Flow:
 START
-  -> understand_question   (prompt injection defense, intent classification, completeness check)
-  -> verify_permissions    (identifies user/role & resolves authorized document IDs)
-  -> retrieve_evidence     (executes Keyword / Semantic / Hybrid RRF + GraphRAG tools)
-  -> generate_answer       (synthesizes grounded answer & maps DB-verified citations)
-  -> verify_evidence       (5-point evidence, relevance, grounding, citation & RBAC verification)
-     ├─ verified          -> finalize_response
-     ├─ retry_retrieval   -> retrieve_evidence (1 retry with expanded k/fallback)
-     └─ abstain           -> abstain_response -> finalize_response
+  -> understand_question        (Question Understanding & prompt-injection defense)
+  -> verify_permissions         (User & Document Permission Verification)
+  -> embed_query                (Sentence Transformer Query Embedding)
+  -> faiss_l2_retrieve          (FAISS L2 Vector Retrieval + GraphRAG Expansion)
+  -> cross_encoder_rerank       (Cross-Encoder Pairwise Reranking)
+  -> check_evidence_sufficiency (Evidence Sufficiency Check)
+  -> generate_answer            (Grounded Answer Generation)
+  -> verify_citations           (Citation Verification & 5-Point Evidence Gate)
+     ├─ verified                -> finalize_response
+     ├─ retry                   -> faiss_l2_retrieve
+     └─ abstain                 -> abstain_response -> finalize_response
 """
 
 import concurrent.futures
@@ -31,7 +34,7 @@ from backend.app.core.logging import logger
 from backend.app.models.user import UserRecord
 from backend.app.models.document import DocumentRecord, ChunkRecord
 from backend.app.api.v1.auth import check_document_access
-from backend.app.services.vector_index import vector_index_service
+from backend.app.services.vector_index import vector_index_service, RetrievalEngineError
 from backend.app.services.knowledge_graph import knowledge_graph_service
 from backend.app.services.rag_assistant import rag_assistant_service, ALL_STOPS, normalize_root
 from backend.app.services.agent_monitor import agent_monitor_service
@@ -58,23 +61,38 @@ class RetrievalAnswerState(TypedDict, total=False):
     permission_passed: bool
     permission_reason: Optional[str]
 
-    # Step 3: Retrieval
+    # Step 3: Sentence Transformer Query Embedding
+    embedding_model: str
+    embedding_dim: int
+    embedding_error: Optional[str]
+
+    # Step 4: FAISS L2 Vector Retrieval
     retrieval_attempt: int
     max_retries: int
-    retrieved_chunks: List[Dict[str, Any]]
+    faiss_candidates: List[Dict[str, Any]]
     graph_evidence: List[Dict[str, Any]]
+    best_l2_distance: Optional[float]
+
+    # Step 5: Cross-Encoder Reranking
+    reranker_model: str
+    retrieved_chunks: List[Dict[str, Any]]
+    top_cross_encoder_score: Optional[float]
     contradictions: List[str]
     retrieval_tools_used: List[str]
     retrieval_error: Optional[str]
 
-    # Step 4: Answer generation
+    # Step 6: Evidence Sufficiency Check
+    evidence_sufficient: bool
+    sufficiency_reason: Optional[str]
+
+    # Step 7: Answer Generation
     context_text: str
     candidate_answer: Optional[str]
     candidate_sources: List[Dict[str, Any]]
     synthesis_engine: str
     retrieval_mode_label: str
 
-    # Step 5: Evidence verification
+    # Step 8: Citation & Evidence Verification
     evidence_verified: bool
     verification_status: str  # verified | partially_verified | conflict_detected | abstained | refused | failed
     verification_checks: Dict[str, Any]
@@ -87,7 +105,7 @@ class RetrievalAnswerState(TypedDict, total=False):
     # Telemetry & final payload
     final_answer: str
     final_sources: List[Dict[str, Any]]
-    terminal_branch: str  # continue | refuse | access_denied | abstain | error
+    terminal_branch: str  # continue | refuse | access_denied | abstain | error | sufficient
     trace_steps: List[Dict[str, Any]]
     current_step: str
     error: Optional[str]
@@ -113,8 +131,9 @@ def _append_step(
 
 class RetrievalAnswerAgent:
     """
-    LangGraph-orchestrated Retrieval and Answer Agent with dedicated
-    RBAC permission gating and multi-point Evidence Verification.
+    LangGraph-orchestrated Retrieval and Answer Agent powered by
+    Sentence Transformer Embeddings, FAISS L2 Vector Search, Cross-Encoder Reranking,
+    RBAC filtering, and explicit Evidence & Citation Verification.
     """
 
     def __init__(self):
@@ -127,9 +146,12 @@ class RetrievalAnswerAgent:
 
         workflow.add_node("understand_question", self._node_understand_question)
         workflow.add_node("verify_permissions", self._node_verify_permissions)
-        workflow.add_node("retrieve_evidence", self._node_retrieve_evidence)
+        workflow.add_node("embed_query", self._node_embed_query)
+        workflow.add_node("faiss_l2_retrieve", self._node_faiss_l2_retrieve)
+        workflow.add_node("cross_encoder_rerank", self._node_cross_encoder_rerank)
+        workflow.add_node("check_evidence_sufficiency", self._node_check_evidence_sufficiency)
         workflow.add_node("generate_answer", self._node_generate_answer)
-        workflow.add_node("verify_evidence", self._node_verify_evidence)
+        workflow.add_node("verify_citations", self._node_verify_citations)
         workflow.add_node("abstain_response", self._node_abstain_response)
         workflow.add_node("finalize_response", self._node_finalize_response)
 
@@ -151,27 +173,47 @@ class RetrievalAnswerAgent:
             {
                 "access_denied": "finalize_response",
                 "no_authorized_docs": "abstain_response",
-                "continue": "retrieve_evidence",
+                "continue": "embed_query",
             }
         )
 
         workflow.add_conditional_edges(
-            "retrieve_evidence",
-            self._route_after_retrieval,
+            "embed_query",
+            self._route_after_embedding,
+            {
+                "error": "abstain_response",
+                "continue": "faiss_l2_retrieve",
+            }
+        )
+
+        workflow.add_conditional_edges(
+            "faiss_l2_retrieve",
+            self._route_after_faiss,
             {
                 "abstain": "abstain_response",
-                "generate": "generate_answer",
+                "rerank": "cross_encoder_rerank",
             }
         )
 
-        workflow.add_edge("generate_answer", "verify_evidence")
+        workflow.add_edge("cross_encoder_rerank", "check_evidence_sufficiency")
 
         workflow.add_conditional_edges(
-            "verify_evidence",
+            "check_evidence_sufficiency",
+            self._route_after_sufficiency,
+            {
+                "abstain": "abstain_response",
+                "sufficient": "generate_answer",
+            }
+        )
+
+        workflow.add_edge("generate_answer", "verify_citations")
+
+        workflow.add_conditional_edges(
+            "verify_citations",
             self._route_after_verification,
             {
                 "verified": "finalize_response",
-                "retry": "retrieve_evidence",
+                "retry": "faiss_l2_retrieve",
                 "abstain": "abstain_response",
             }
         )
@@ -220,7 +262,6 @@ class RetrievalAnswerAgent:
         tokens = re.findall(r'\b[a-z0-9_-]{2,}\b', q_lower)
         core_kw = [t for t in tokens if t not in ALL_STOPS]
 
-        # Check for incomplete / overly vague question
         generic_single = {"policy", "leave", "hours", "days", "laptop", "help", "details", "info", "information", "explain", "document", "rules"}
         is_incomplete = (
             len(question) < 5
@@ -229,7 +270,6 @@ class RetrievalAnswerAgent:
             or (len(tokens) <= 2 and question.rstrip("?!.").lower() in generic_single)
         )
 
-        # Intent classification
         if any(k in q_lower for k in ("conflict", "conflicting", "discrepanc")):
             intent = "conflict_verification"
         elif any(k in q_lower for k in ("relationship", "oversees", "directs", "leads", "manages", "who")):
@@ -280,10 +320,9 @@ class RetrievalAnswerAgent:
                 "permission_reason": "Database session unavailable.",
                 "terminal_branch": "no_authorized_docs",
                 "current_step": "verify_permissions",
-                "trace_steps": _append_step(state, "verify_permissions", "Permission Verification", "failed", "Database unavailable.")
+                "trace_steps": _append_step(state, "verify_permissions", "User Permission Verification", "failed", "Database unavailable.")
             }
 
-        # Only consider indexed AND validated/accepted documents
         all_docs = db.query(DocumentRecord).filter(DocumentRecord.status == "indexed").all()
         allowed_ids = []
         for d in all_docs:
@@ -311,7 +350,7 @@ class RetrievalAnswerAgent:
                 "terminal_branch": "access_denied",
                 "current_step": "verify_permissions",
                 "trace_steps": _append_step(
-                    state, "verify_permissions", "Permission Verification", "refused",
+                    state, "verify_permissions", "User Permission Verification", "refused",
                     f"User role '{state.get('user_role', 'guest')}' denied access to restricted document '{doc_filter}'."
                 )
             }
@@ -324,7 +363,7 @@ class RetrievalAnswerAgent:
                 "terminal_branch": "no_authorized_docs",
                 "current_step": "verify_permissions",
                 "trace_steps": _append_step(
-                    state, "verify_permissions", "Permission Verification", "abstained",
+                    state, "verify_permissions", "User Permission Verification", "abstained",
                     "Zero authorized documents accessible for active user."
                 )
             }
@@ -336,12 +375,45 @@ class RetrievalAnswerAgent:
             "terminal_branch": "continue",
             "current_step": "verify_permissions",
             "trace_steps": _append_step(
-                state, "verify_permissions", "Permission Verification", "passed",
+                state, "verify_permissions", "User Permission Verification", "passed",
                 f"Role '{state.get('user_role', 'guest')}' authorized for {len(allowed_ids)} document(s)."
             )
         }
 
-    def _node_retrieve_evidence(self, state: RetrievalAnswerState) -> Dict[str, Any]:
+    def _node_embed_query(self, state: RetrievalAnswerState) -> Dict[str, Any]:
+        question = state["question"]
+        tools_used = list(state.get("retrieval_tools_used") or [])
+        try:
+            q_vec = vector_index_service.encode_query(question)
+            dim = int(q_vec.shape[1]) if q_vec.ndim == 2 else len(q_vec)
+            tools_used.append("sentence_transformer_embedding")
+            return {
+                "embedding_model": vector_index_service.embedding_model_name,
+                "embedding_dim": dim,
+                "embedding_error": None,
+                "retrieval_tools_used": sorted(list(set(tools_used))),
+                "terminal_branch": "continue",
+                "current_step": "embed_query",
+                "trace_steps": _append_step(
+                    state, "embed_query", "Sentence Transformer Query Embedding", "completed",
+                    f"Encoded query into {dim}-D semantic vector via {vector_index_service.embedding_model_name}."
+                )
+            }
+        except Exception as e:
+            err = f"Query embedding failure ({vector_index_service.embedding_model_name}): {str(e)}"
+            logger.error(f"RetrievalAnswerAgent embed_query failed: {e}")
+            return {
+                "embedding_model": vector_index_service.embedding_model_name,
+                "embedding_dim": 0,
+                "embedding_error": err,
+                "retrieval_error": err,
+                "error": err,
+                "terminal_branch": "error",
+                "current_step": "embed_query",
+                "trace_steps": _append_step(state, "embed_query", "Sentence Transformer Query Embedding", "failed", err)
+            }
+
+    def _node_faiss_l2_retrieve(self, state: RetrievalAnswerState) -> Dict[str, Any]:
         db = self._db
         question = state["question"]
         top_k = state.get("top_k", 4)
@@ -351,34 +423,25 @@ class RetrievalAnswerAgent:
         attempt = state.get("retrieval_attempt", 0)
 
         tools_used = list(state.get("retrieval_tools_used") or [])
-        effective_k = top_k if attempt == 0 else min(10, top_k + 4)
+        base_candidate_k = max(top_k * 4, 20)
+        if state.get("intent") == "conflict_verification":
+            base_candidate_k = max(base_candidate_k, 24)
+        candidate_k = base_candidate_k if attempt == 0 else min(50, base_candidate_k + 12)
 
         try:
-            # Tool 1: Hybrid RRF Retrieval (Semantic Vector + Exact Keyword BM25)
-            chunks = vector_index_service.hybrid_search(
+            candidates = vector_index_service.faiss_l2_search(
                 query=question,
-                top_k=effective_k,
+                top_k=candidate_k,
                 document_id=doc_filter,
-                allowed_doc_ids=allowed_set
+                allowed_doc_ids=allowed_set,
+                mode_label="faiss_l2",
             )
-            tools_used.append("hybrid_rrf")
+            tools_used.append("faiss_index_flat_l2")
 
-            # On retry attempt, also probe pure semantic & keyword directly to catch missed passages
-            if attempt > 0:
-                seen_ids = {c.get("chunk_id") for c in chunks}
-                for fn_name, fn in [("semantic_search", vector_index_service.semantic_search),
-                                    ("keyword_search", vector_index_service.keyword_search)]:
-                    extra = fn(query=question, top_k=effective_k, document_id=doc_filter, allowed_doc_ids=allowed_set)
-                    tools_used.append(fn_name)
-                    for item in extra:
-                        if item.get("chunk_id") not in seen_ids:
-                            chunks.append(item)
-                            seen_ids.add(item.get("chunk_id"))
+            # Strict post-filter guaranteeing RBAC isolation
+            candidates = [c for c in candidates if c.get("document_id") in allowed_set]
 
-            # Enforce strict permission post-filter
-            chunks = [c for c in chunks if c.get("document_id") in allowed_set]
-
-            # Tool 2: GraphRAG relational expansion (strictly permission-filtered)
+            # GraphRAG relational expansion (strictly permission-filtered)
             graph_evidence = []
             if enable_graphrag and db is not None:
                 graph_evidence = knowledge_graph_service.graphrag_expand(
@@ -387,8 +450,8 @@ class RetrievalAnswerAgent:
                 tools_used.append("graphrag_expand")
                 graph_evidence = [g for g in graph_evidence if g.get("document_id") in allowed_set]
 
-                # Add Graph-linked authorized chunks if not already in retrieved chunks
-                known_doc_ids = {c.get("document_id") for c in chunks}
+                known_doc_ids = {c.get("document_id") for c in candidates}
+                seen_chunk_ids = {c.get("chunk_id") for c in candidates}
                 q_lower = question.lower()
                 for rel in graph_evidence:
                     rel_doc_id = rel.get("document_id")
@@ -407,9 +470,9 @@ class RetrievalAnswerAgent:
                                     ChunkRecord.document_id == rel_doc_id,
                                     ChunkRecord.content.ilike(f"%{tgt_ent[:20]}%")
                                 ).first()
-                            if extra_chunk:
+                            if extra_chunk and extra_chunk.id not in seen_chunk_ids:
                                 doc_rec = db.query(DocumentRecord).filter(DocumentRecord.id == rel_doc_id).first()
-                                chunks.append({
+                                candidates.append({
                                     "chunk_id": extra_chunk.id,
                                     "document_id": rel_doc_id,
                                     "filename": doc_rec.filename if doc_rec else "Enterprise Policy",
@@ -417,58 +480,164 @@ class RetrievalAnswerAgent:
                                     "chunk_index": extra_chunk.chunk_index,
                                     "content": extra_chunk.content,
                                     "score": 0.65,
+                                    "l2_distance": None,
+                                    "faiss_rank": None,
                                     "retrieval_mode": "graphrag_expanded"
                                 })
+                                seen_chunk_ids.add(extra_chunk.id)
                                 known_doc_ids.add(rel_doc_id)
 
-            contradictions = rag_assistant_service.detect_evidence_conflicts(chunks)
-
-            if not chunks and not graph_evidence:
+            if not candidates and not graph_evidence:
                 return {
                     "retrieval_attempt": attempt + 1,
-                    "retrieved_chunks": [],
+                    "faiss_candidates": [],
                     "graph_evidence": [],
-                    "contradictions": [],
+                    "best_l2_distance": None,
                     "retrieval_tools_used": sorted(list(set(tools_used))),
                     "retrieval_error": None,
                     "terminal_branch": "abstain",
-                    "current_step": "retrieve_evidence",
+                    "current_step": "faiss_l2_retrieve",
                     "trace_steps": _append_step(
-                        state, "retrieve_evidence", "Retrieval Execution", "empty",
-                        f"Attempt {attempt + 1}: 0 authorized matching passages found."
+                        state, "faiss_l2_retrieve", "FAISS L2 Vector Retrieval", "empty",
+                        f"Attempt {attempt + 1}: 0 authorized FAISS IndexFlatL2 candidates found."
                     )
                 }
 
+            l2_vals = [c.get("l2_distance") for c in candidates if c.get("l2_distance") is not None]
+            best_l2 = min(l2_vals) if l2_vals else None
             return {
                 "retrieval_attempt": attempt + 1,
-                "retrieved_chunks": chunks,
+                "faiss_candidates": candidates,
                 "graph_evidence": graph_evidence,
-                "contradictions": contradictions,
+                "best_l2_distance": best_l2,
                 "retrieval_tools_used": sorted(list(set(tools_used))),
                 "retrieval_error": None,
-                "terminal_branch": "generate",
-                "current_step": "retrieve_evidence",
+                "terminal_branch": "rerank",
+                "current_step": "faiss_l2_retrieve",
                 "trace_steps": _append_step(
-                    state, "retrieve_evidence", "Retrieval Execution", "passed",
-                    f"Attempt {attempt + 1}: Retrieved {len(chunks)} authorized chunk(s) & {len(graph_evidence)} graph relation(s)."
+                    state, "faiss_l2_retrieve", "FAISS L2 Vector Retrieval", "passed",
+                    f"Attempt {attempt + 1}: Retrieved {len(candidates)} FAISS L2 candidate(s) (best L2={best_l2}) & {len(graph_evidence)} graph relation(s)."
                 )
             }
 
         except Exception as e:
-            err = f"Retrieval tool failure: {str(e)}"
-            logger.error(f"RetrievalAnswerAgent retrieval failed: {e}")
+            err = f"FAISS L2 retrieval failure: {str(e)}"
+            logger.error(f"RetrievalAnswerAgent faiss_l2_retrieve failed: {e}")
             return {
                 "retrieval_attempt": attempt + 1,
-                "retrieved_chunks": [],
+                "faiss_candidates": [],
                 "graph_evidence": [],
-                "contradictions": [],
+                "best_l2_distance": None,
                 "retrieval_tools_used": sorted(list(set(tools_used))),
                 "retrieval_error": err,
                 "error": err,
                 "terminal_branch": "abstain",
-                "current_step": "retrieve_evidence",
-                "trace_steps": _append_step(state, "retrieve_evidence", "Retrieval Execution", "failed", err)
+                "current_step": "faiss_l2_retrieve",
+                "trace_steps": _append_step(state, "faiss_l2_retrieve", "FAISS L2 Vector Retrieval", "failed", err)
             }
+
+    def _node_cross_encoder_rerank(self, state: RetrievalAnswerState) -> Dict[str, Any]:
+        question = state["question"]
+        candidates = state.get("faiss_candidates") or []
+        top_k = state.get("top_k", 4)
+        final_k = max(top_k, 8) if state.get("intent") == "conflict_verification" else top_k
+        tools_used = list(state.get("retrieval_tools_used") or [])
+
+        if not candidates:
+            return {
+                "reranker_model": vector_index_service.reranker_model_name,
+                "retrieved_chunks": [],
+                "top_cross_encoder_score": None,
+                "contradictions": [],
+                "retrieval_tools_used": sorted(list(set(tools_used))),
+                "current_step": "cross_encoder_rerank",
+                "trace_steps": _append_step(
+                    state, "cross_encoder_rerank", "Cross-Encoder Reranking", "skipped",
+                    "No FAISS candidates passed to Cross-Encoder."
+                )
+            }
+
+        try:
+            reranked = vector_index_service.rerank_candidates(
+                query=question,
+                candidates=candidates,
+                top_k=final_k,
+                mode_label="cross_encoder_reranked",
+            )
+            tools_used.append("cross_encoder_reranker")
+            contradictions = rag_assistant_service.detect_evidence_conflicts(reranked)
+            top_ce = reranked[0].get("cross_encoder_score") if reranked else None
+            return {
+                "reranker_model": vector_index_service.reranker_model_name,
+                "retrieved_chunks": reranked,
+                "top_cross_encoder_score": top_ce,
+                "contradictions": contradictions,
+                "retrieval_tools_used": sorted(list(set(tools_used))),
+                "retrieval_error": None,
+                "current_step": "cross_encoder_rerank",
+                "trace_steps": _append_step(
+                    state, "cross_encoder_rerank", "Cross-Encoder Reranking", "passed",
+                    f"Re-ranked {len(candidates)} candidate(s) -> kept top {len(reranked)} via {vector_index_service.reranker_model_name} (top score={top_ce})."
+                )
+            }
+        except Exception as e:
+            err = f"Cross-Encoder reranking failure: {str(e)}"
+            logger.error(f"RetrievalAnswerAgent cross_encoder_rerank failed: {e}")
+            return {
+                "reranker_model": vector_index_service.reranker_model_name,
+                "retrieved_chunks": [],
+                "top_cross_encoder_score": None,
+                "contradictions": [],
+                "retrieval_error": err,
+                "error": err,
+                "current_step": "cross_encoder_rerank",
+                "trace_steps": _append_step(state, "cross_encoder_rerank", "Cross-Encoder Reranking", "failed", err)
+            }
+
+    def _node_check_evidence_sufficiency(self, state: RetrievalAnswerState) -> Dict[str, Any]:
+        """Evaluates whether re-ranked FAISS L2 + Cross-Encoder passages provide sufficient grounded signal."""
+        retrieval_err = state.get("retrieval_error")
+        chunks = state.get("retrieved_chunks") or []
+        graph_evidence = state.get("graph_evidence") or []
+        top_ce = state.get("top_cross_encoder_score")
+
+        if retrieval_err:
+            return {
+                "evidence_sufficient": False,
+                "sufficiency_reason": retrieval_err,
+                "terminal_branch": "abstain",
+                "current_step": "check_evidence_sufficiency",
+                "trace_steps": _append_step(
+                    state, "check_evidence_sufficiency", "Evidence Sufficiency Check", "failed",
+                    f"Abstaining due to retrieval pipeline error: {retrieval_err}"
+                )
+            }
+
+        if not chunks and not graph_evidence:
+            reason = "Zero authorized re-ranked chunks or graph facts available."
+            return {
+                "evidence_sufficient": False,
+                "sufficiency_reason": reason,
+                "terminal_branch": "abstain",
+                "current_step": "check_evidence_sufficiency",
+                "trace_steps": _append_step(
+                    state, "check_evidence_sufficiency", "Evidence Sufficiency Check", "insufficient", reason
+                )
+            }
+
+        return {
+            "evidence_sufficient": True,
+            "sufficiency_reason": (
+                f"{len(chunks)} re-ranked chunk(s) passed sufficiency check "
+                f"(top Cross-Encoder={top_ce}, best L2={state.get('best_l2_distance')})."
+            ),
+            "terminal_branch": "sufficient",
+            "current_step": "check_evidence_sufficiency",
+            "trace_steps": _append_step(
+                state, "check_evidence_sufficiency", "Evidence Sufficiency Check", "passed",
+                f"Confirmed {len(chunks)} re-ranked chunk(s) & {len(graph_evidence)} graph relation(s) ready for grounded generation."
+            )
+        }
 
     def _node_generate_answer(self, state: RetrievalAnswerState) -> Dict[str, Any]:
         db = self._db
@@ -478,7 +647,6 @@ class RetrievalAnswerAgent:
         contradictions = state.get("contradictions") or []
         enable_graphrag = state.get("enable_graphrag", True)
 
-        # Construct evidence context and candidate citations
         context_snippets = []
         raw_citations = []
         seen_citations = set()
@@ -522,17 +690,19 @@ class RetrievalAnswerAgent:
             enable_graphrag=enable_graphrag
         )
 
+        mode_label = "GraphRAG" if enable_graphrag else "FAISS L2 + Cross-Encoder"
+
         if synth is None or synth.get("verification_status") == "abstained":
             return {
                 "context_text": full_context,
                 "candidate_answer": None,
                 "candidate_sources": [],
                 "synthesis_engine": "abstention_guard",
-                "retrieval_mode_label": "GraphRAG" if enable_graphrag else "Hybrid RAG",
+                "retrieval_mode_label": mode_label,
                 "current_step": "generate_answer",
                 "trace_steps": _append_step(
                     state, "generate_answer", "Answer Generation", "insufficient",
-                    "Synthesis did not find directly grounded answer in retrieved context."
+                    "Synthesis did not find directly grounded answer in re-ranked evidence."
                 )
             }
 
@@ -560,7 +730,7 @@ class RetrievalAnswerAgent:
             "candidate_answer": synth["answer"],
             "candidate_sources": active_citations,
             "synthesis_engine": synth.get("synthesis_engine", "extractive_verified"),
-            "retrieval_mode_label": "GraphRAG" if enable_graphrag else "Hybrid RAG",
+            "retrieval_mode_label": mode_label,
             "claim_support_rate": synth.get("claim_support_rate", 1.0),
             "verified_claims_count": synth.get("verified_claims_count", 0),
             "unverified_claims_count": synth.get("unverified_claims_count", 0),
@@ -572,9 +742,9 @@ class RetrievalAnswerAgent:
             )
         }
 
-    def _node_verify_evidence(self, state: RetrievalAnswerState) -> Dict[str, Any]:
+    def _node_verify_citations(self, state: RetrievalAnswerState) -> Dict[str, Any]:
         """
-        Dedicated 5-Point Evidence Verification Gate:
+        Dedicated 5-Point Citation & Evidence Verification Gate:
         1. Passage relevance to the question keywords/topic
         2. Evidence support for candidate claims
         3. Absence of unsupported/hallucinated claims
@@ -601,14 +771,13 @@ class RetrievalAnswerAgent:
                     "permissions_verified": True
                 },
                 "terminal_branch": "retry" if state.get("retrieval_attempt", 1) <= state.get("max_retries", 1) else "abstain",
-                "current_step": "verify_evidence",
+                "current_step": "verify_citations",
                 "trace_steps": _append_step(
-                    state, "verify_evidence", "Evidence Verification", "insufficient",
+                    state, "verify_citations", "Citation Verification", "insufficient",
                     "No grounded candidate answer produced from retrieved chunks."
                 )
             }
 
-        # Check 1: Passage relevance to question core terms
         context_lower = context.lower()
         context_roots = {normalize_root(w) for w in re.findall(r'\b[a-z0-9_-]{2,}\b', context_lower)}
         kw_hits = 0
@@ -617,7 +786,6 @@ class RetrievalAnswerAgent:
                 kw_hits += 1
         passages_relevant = (kw_hits >= 1) if core_keywords else True
 
-        # Check 2 & 3: Evidence support & no unsupported claims
         val_res = rag_assistant_service.validate_answer_evidence(
             candidate_answer, context, graph_evidence if state.get("enable_graphrag", True) else []
         )
@@ -626,10 +794,8 @@ class RetrievalAnswerAgent:
         evidence_supports_answer = support_rate >= 0.70
         no_unsupported_facts = unverified_cnt == 0 or support_rate >= 0.85
 
-        # Check 4: Citations verified against DB
         citations_verified = bool(candidate_sources) and all(c.get("verified", False) for c in candidate_sources)
 
-        # Check 5: Every cited document and graph relation is authorized
         cited_doc_ids = {c.get("document_id") for c in candidate_sources if c.get("document_id")}
         graph_doc_ids = {g.get("document_id") for g in graph_evidence if g.get("document_id")}
         permissions_verified = cited_doc_ids.issubset(allowed_set) and graph_doc_ids.issubset(allowed_set)
@@ -653,9 +819,9 @@ class RetrievalAnswerAgent:
                 "verified_claims_count": 0,
                 "unverified_claims_count": 0,
                 "terminal_branch": "abstain",
-                "current_step": "verify_evidence",
+                "current_step": "verify_citations",
                 "trace_steps": _append_step(
-                    state, "verify_evidence", "Evidence Verification", "refused",
+                    state, "verify_citations", "Citation Verification", "refused",
                     "Permission check blocked unauthorized citation reference."
                 )
             }
@@ -670,9 +836,9 @@ class RetrievalAnswerAgent:
                 "verified_claims_count": val_res["verified_claims_count"],
                 "unverified_claims_count": unverified_cnt,
                 "terminal_branch": "retry" if should_retry else "abstain",
-                "current_step": "verify_evidence",
+                "current_step": "verify_citations",
                 "trace_steps": _append_step(
-                    state, "verify_evidence", "Evidence Verification", "failed_check",
+                    state, "verify_citations", "Citation Verification", "failed_check",
                     f"Verification failed (support={support_rate:.2f}, citations_ok={citations_verified}, relevant={passages_relevant})."
                 )
             }
@@ -690,10 +856,10 @@ class RetrievalAnswerAgent:
             "is_grounded": True,
             "confidence": 0.95 if v_status == "verified" else 0.85,
             "terminal_branch": "verified",
-            "current_step": "verify_evidence",
+            "current_step": "verify_citations",
             "trace_steps": _append_step(
-                state, "verify_evidence", "Evidence Verification", "passed",
-                f"All 5 evidence checks passed (claim_support={support_rate*100:.0f}%, verified_citations={len(candidate_sources)})."
+                state, "verify_citations", "Citation Verification", "passed",
+                f"All 5 citation & evidence checks passed (claim_support={support_rate*100:.0f}%, verified_citations={len(candidate_sources)})."
             )
         }
 
@@ -704,8 +870,8 @@ class RetrievalAnswerAgent:
         if retrieval_err:
             answer = (
                 "**Answer**\n\n"
-                "The retrieval service encountered an operational error while querying the knowledge base. "
-                "Insufficient information could be verified safely. Please try again shortly."
+                "The neural retrieval engine encountered an operational error while embedding or querying the FAISS L2 index. "
+                "Insufficient information could be verified safely. Please ensure the configured Sentence Transformer models are available."
             )
             status_val = "abstained"
             reason_detail = f"Abstained due to retrieval error: {retrieval_err}"
@@ -751,7 +917,7 @@ class RetrievalAnswerAgent:
         )
         return {
             "current_step": "finalize_response",
-            "trace_steps": _append_step(state, "finalize_response", "Response & Citation Finalization", v_status, detail)
+            "trace_steps": _append_step(state, "finalize_response", "Final Answer & Citation Output", v_status, detail)
         }
 
     # ------------------------------------------------------------------
@@ -771,8 +937,14 @@ class RetrievalAnswerAgent:
             return branch
         return "continue"
 
-    def _route_after_retrieval(self, state: RetrievalAnswerState) -> Literal["abstain", "generate"]:
-        return "abstain" if state.get("terminal_branch") == "abstain" else "generate"
+    def _route_after_embedding(self, state: RetrievalAnswerState) -> Literal["error", "continue"]:
+        return "error" if state.get("terminal_branch") == "error" else "continue"
+
+    def _route_after_faiss(self, state: RetrievalAnswerState) -> Literal["abstain", "rerank"]:
+        return "abstain" if state.get("terminal_branch") == "abstain" else "rerank"
+
+    def _route_after_sufficiency(self, state: RetrievalAnswerState) -> Literal["abstain", "sufficient"]:
+        return "sufficient" if state.get("terminal_branch") == "sufficient" else "abstain"
 
     def _route_after_verification(self, state: RetrievalAnswerState) -> Literal["verified", "retry", "abstain"]:
         branch = state.get("terminal_branch", "abstain")
@@ -886,14 +1058,14 @@ class RetrievalAnswerAgent:
             "is_grounded": final_state.get("is_grounded", False),
             "sources": sources,
             "graph_evidence": graph_ev[:6] if enable_graphrag else [],
-            "retrieval_mode": final_state.get("retrieval_mode_label", "Hybrid RAG"),
+            "retrieval_mode": final_state.get("retrieval_mode_label", "FAISS L2 + Cross-Encoder"),
             "searched_chunks_count": len(final_state.get("retrieved_chunks") or []),
             "verification_status": v_status,
             "claim_support_rate": final_state.get("claim_support_rate", 0.0),
             "verified_claims_count": final_state.get("verified_claims_count", 0),
             "unverified_claims_count": final_state.get("unverified_claims_count", 0),
             "contradictions_detected": final_state.get("contradictions") or [],
-            "synthesis_engine": final_state.get("synthesis_engine", "langgraph_extractive_verified"),
+            "synthesis_engine": final_state.get("synthesis_engine", "extractive_verified"),
             "agent_run_id": run_id,
             "agent_workflow": "LangGraph RetrievalAnswerAgent",
             "evidence_verification": final_state.get("verification_checks") or {},

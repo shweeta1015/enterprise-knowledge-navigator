@@ -111,7 +111,7 @@
           </div>
           <div class="proof-item">
             <span class="proof-icon">🔍</span>
-            <div><strong>Hybrid RRF Retrieval</strong><span>Dense Vector + Lexical Keyword</span></div>
+            <div><strong>FAISS L2 &amp; Cross-Encoder</strong><span>Sentence Transformer Embeddings</span></div>
           </div>
           <div class="proof-item">
             <span class="proof-icon">🎯</span>
@@ -143,9 +143,9 @@
             <div class="diagram-node">
               <div class="node-icon bg-teal-subtle">🔍</div>
               <div class="node-content">
-                <strong>2. Hybrid Retrieval</strong>
-                <span>TF-IDF + BM25 Fusion</span>
-                <span class="node-badge">RRF Ranker</span>
+                <strong>2. Neural Vector Retrieval</strong>
+                <span>SentenceTransformer + FAISS L2</span>
+                <span class="node-badge">Cross-Encoder Reranker</span>
               </div>
             </div>
             <div class="diagram-connector">➔</div>
@@ -227,9 +227,9 @@
 
         <div class="feature-card">
           <div class="feature-icon-box">🔍</div>
-          <h3>Hybrid Information Retrieval</h3>
-          <p>Fuses Scikit-Learn TF-IDF vector representations with exact keyword frequency via Reciprocal Rank Fusion (RRF) to eliminate vocabulary mismatch.</p>
-          <span class="feature-badge">RRF Algorithm</span>
+          <h3>Semantic FAISS L2 &amp; Cross-Encoder</h3>
+          <p>Encodes chunks with pretrained Sentence Transformers, retrieves nearest candidates via FAISS Euclidean (L2) distance, and re-ranks pairs with a Cross-Encoder.</p>
+          <span class="feature-badge">LangGraph Retrieval</span>
         </div>
 
         <div class="feature-card">
@@ -288,8 +288,8 @@
         </div>
         <div class="step-card">
           <div class="step-num">04</div>
-          <h4>Hybrid Fusion</h4>
-          <p>User queries trigger simultaneous vector cosine search, keyword matching, and 1-hop GraphRAG entity expansion.</p>
+          <h4>FAISS L2 &amp; Reranking</h4>
+          <p>LangGraph encodes query embeddings, queries FAISS IndexFlatL2 (Euclidean distance), re-ranks via Cross-Encoder, and expands GraphRAG relations.</p>
         </div>
         <div class="step-card">
           <div class="step-num">05</div>
@@ -383,7 +383,7 @@
         <div class="footer-col">
           <h5>Platform Workspaces</h5>
           <a href="#" class="footer-link" id="footLinkDash">Executive Dashboard</a>
-          <a href="#" class="footer-link" id="footLinkSearch">Hybrid Search Engine</a>
+          <a href="#" class="footer-link" id="footLinkSearch">FAISS L2 &amp; Cross-Encoder Search</a>
           <a href="#" class="footer-link" id="footLinkRag">Grounded AI Assistant</a>
           <a href="#" class="footer-link" id="footLinkGraph">Interactive Knowledge Graph</a>
         </div>
@@ -791,7 +791,7 @@
         <!-- Common to all roles -->
         <a href="#search" class="nav-item" data-view="search">
           <span class="icon">🔍</span>
-          <span>Hybrid Search</span>
+          <span>Vector Search</span>
         </a>
 
         <!-- Common to all roles -->
@@ -1083,15 +1083,15 @@
                   <h3 style="display: flex; align-items: center; gap: 0.5rem;">
                     <span>🔍</span> <span>Instant Knowledge Search & Grounded Assistant</span>
                   </h3>
-                  <p class="subtitle">Search across enterprise policies, documents, and technical reports using hybrid semantic and keyword fusion.</p>
+                  <p class="subtitle">Search enterprise policies and reports using Sentence Transformer Embeddings, FAISS Euclidean L2 Search, and Cross-Encoder Reranking.</p>
                 </div>
               </div>
               <div class="search-bar-row">
                 <input type="text" id="dashSearchInput" class="text-input" placeholder="Search enterprise knowledge or ask a policy question..." />
                 <select id="dashSearchModeSelect" class="select-input" style="width: auto;">
-                  <option value="hybrid">Hybrid (Semantic + Keyword)</option>
-                  <option value="semantic">Semantic Vector</option>
-                  <option value="keyword">Exact Keyword</option>
+                  <option value="reranked">Cross-Encoder Reranked (FAISS L2 + Sentence Transformer)</option>
+                  <option value="faiss_l2">FAISS Vector Search (Euclidean Distance)</option>
+                  <option value="semantic">Semantic Embedding Retrieval</option>
                 </select>
                 <button id="dashExecuteSearchBtn" class="btn btn-primary">Search</button>
                 <button id="dashAskAiBtn" class="btn btn-secondary">💬 Ask AI</button>
@@ -1387,22 +1387,22 @@
 
 
         <!-- =================================================================== -->
-        <!-- VIEW 4: HYBRID SEARCH (All Roles)                                   -->
+        <!-- VIEW 4: SEMANTIC & FAISS L2 SEARCH (All Roles)                      -->
         <!-- =================================================================== -->
         <section id="view-search" class="app-view">
           <div class="card">
             <div class="card-title-group">
               <div>
-                <h3>Multi-Mode Enterprise Search</h3>
-                <p class="subtitle">Query indexed documents using Hybrid RRF, Semantic Vector similarity, or Exact Keyword matching.</p>
+                <h3>Semantic Embedding, FAISS L2 &amp; Cross-Encoder Search</h3>
+                <p class="subtitle">Retrieve evidence via Semantic Embedding Retrieval, FAISS Vector Search (Euclidean Distance), and Cross-Encoder Reranking in LangGraph workflows.</p>
               </div>
             </div>
             <div class="search-bar-row" style="flex-wrap: wrap; gap: 0.5rem;">
-              <input type="text" id="searchInput" class="text-input" placeholder="Enter keywords or natural-language search query..." style="flex: 2; min-width: 240px;" />
-              <select id="searchModeSelect" class="select-input" style="flex: 1; min-width: 170px;">
-                <option value="hybrid">Hybrid (Semantic + Keyword)</option>
-                <option value="semantic">Semantic Vector Search</option>
-                <option value="keyword">Exact Keyword Search</option>
+              <input type="text" id="searchInput" class="text-input" placeholder="Enter natural-language search query..." style="flex: 2; min-width: 240px;" />
+              <select id="searchModeSelect" class="select-input" style="flex: 1; min-width: 220px;">
+                <option value="reranked">Cross-Encoder Reranked (FAISS L2 + Semantic)</option>
+                <option value="faiss_l2">FAISS Vector Search (Euclidean Distance)</option>
+                <option value="semantic">Semantic Embedding Retrieval</option>
               </select>
               <select id="searchDocScopeSelect" class="select-input" style="flex: 1; min-width: 170px;">
                 <option value="">All Documents (Entire Repo)</option>
@@ -1788,8 +1788,8 @@
                 <span class="stat-value" id="sysStorageStatus">Verified</span>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Active ML Engine</span>
-                <span class="stat-value">scikit-learn 1.9.0</span>
+                <span class="stat-label">Active Retrieval Engine</span>
+                <span class="stat-value">FAISS L2 + Sentence Transformers</span>
               </div>
             </div>
           </div>
@@ -1797,12 +1797,12 @@
           <div class="card">
             <div class="card-title-group">
               <div>
-                <h3>Machine Learning Diagnostics Lab</h3>
-                <p class="subtitle">Interactive testing of TF-IDF vector representations, Cosine angles, and K-Means clustering</p>
+                <h3>Neural Embedding &amp; ML Diagnostics Lab</h3>
+                <p class="subtitle">Interactive testing of Sentence Transformer embeddings, FAISS Euclidean L2 distances, and K-Means clustering</p>
               </div>
             </div>
             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-              <button id="sysTestSimBtn" class="btn btn-secondary">Test TF-IDF Cosine Similarity</button>
+              <button id="sysTestSimBtn" class="btn btn-secondary">Test Sentence Transformer L2 Distance</button>
               <button id="sysTestClusterBtn" class="btn btn-secondary">Test K-Means Document Clustering</button>
             </div>
             <pre style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; margin-top: 1rem; font-family: var(--font-mono); font-size: 0.8rem; max-height: 250px; overflow: auto;"><code id="sysMlOutput">// Click a test button above to run live ML diagnostics...</code></pre>
@@ -2009,9 +2009,9 @@
                 <div class="form-group">
                   <label class="form-label">Default Retrieval Mode</label>
                   <select id="prefDefaultMode" class="select-input">
-                    <option value="hybrid">Hybrid Fusion (Dense Vector + Keyword BM25)</option>
-                    <option value="semantic">Semantic Dense Vector Search</option>
-                    <option value="keyword">Exact Lexical Keyword Search</option>
+                    <option value="reranked">Cross-Encoder Reranked (FAISS L2 + Sentence Transformer)</option>
+                    <option value="faiss_l2">FAISS Vector Search (Euclidean Distance)</option>
+                    <option value="semantic">Semantic Embedding Retrieval</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -2223,7 +2223,7 @@
                 </label>
                 <label class="checkbox-label" style="font-size: 0.85rem;">
                   <input type="checkbox" name="rolePerm" value="search_retrieval" checked />
-                  <span><strong>Hybrid Search</strong> (Dense vector + BM25)</span>
+                  <span><strong>Vector Search</strong> (FAISS L2 + Cross-Encoder)</span>
                 </label>
                 <label class="checkbox-label" style="font-size: 0.85rem;">
                   <input type="checkbox" name="rolePerm" value="qa_citations" checked />

@@ -33,7 +33,9 @@ class VLMDocumentService:
         self.timeout_seconds = float(getattr(settings, "VLM_TIMEOUT_SECONDS", 20.0) or 20.0)
 
     def _get_gemini_api_key(self) -> str:
-        return (os.getenv("GEMINI_API_KEY", "") or getattr(settings, "GEMINI_API_KEY", "") or "").strip()
+        if "GEMINI_API_KEY" in os.environ:
+            return os.environ["GEMINI_API_KEY"].strip()
+        return (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
 
     def is_vlm_configured(self) -> bool:
         """Returns True only if a supported VLM API key is configured."""

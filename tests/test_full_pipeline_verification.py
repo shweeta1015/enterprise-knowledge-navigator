@@ -188,32 +188,34 @@ def test_real_pdf_upload_and_sha256_duplicate_prevention():
 # ============================================================================
 
 def test_hybrid_and_multi_mode_search():
-    """Verify semantic vector search, keyword search, and hybrid RRF retrieval."""
-    # Test Hybrid Mode
-    hybrid_res = client.post(
+    """Verify SentenceTransformer + FAISS L2 vector search and Cross-Encoder reranking."""
+    # Test Cross-Encoder Reranked FAISS L2 Mode
+    reranked_res = client.post(
         f"{settings.API_V1_STR}/navigator/search",
-        json={"query": "data encryption standards AES-256", "mode": "hybrid", "top_k": 3}
+        json={"query": "data encryption standards AES-256", "mode": "reranked", "top_k": 3}
     )
-    assert hybrid_res.status_code == 200
-    h_data = hybrid_res.json()
+    assert reranked_res.status_code == 200
+    h_data = reranked_res.json()
     assert h_data["total_found"] >= 1
     assert any("AES-256" in r["content"] for r in h_data["results"])
+    assert h_data["results"][0]["l2_distance"] is not None
+    assert h_data["results"][0]["cross_encoder_score"] is not None
 
-    # Test Semantic Mode
+    # Test FAISS L2 Euclidean Mode
+    faiss_res = client.post(
+        f"{settings.API_V1_STR}/navigator/search",
+        json={"query": "enterprise data encryption and security standards", "mode": "faiss_l2", "top_k": 3}
+    )
+    assert faiss_res.status_code == 200
+    assert faiss_res.json()["total_found"] >= 1
+
+    # Test Semantic Embedding Mode
     semantic_res = client.post(
         f"{settings.API_V1_STR}/navigator/search",
-        json={"query": "enterprise data encryption and security standards", "mode": "semantic", "top_k": 3}
+        json={"query": "PostgreSQL Redis Docker", "mode": "semantic", "top_k": 3}
     )
     assert semantic_res.status_code == 200
     assert semantic_res.json()["total_found"] >= 1
-
-    # Test Keyword Mode
-    keyword_res = client.post(
-        f"{settings.API_V1_STR}/navigator/search",
-        json={"query": "PostgreSQL Redis Docker", "mode": "keyword", "top_k": 3}
-    )
-    assert keyword_res.status_code == 200
-    assert keyword_res.json()["total_found"] >= 1
 
 
 # ============================================================================

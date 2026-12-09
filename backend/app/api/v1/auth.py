@@ -1136,7 +1136,9 @@ def get_admin_system_health(
             "llm_provider": settings.LLM_PROVIDER,
             "llm_model": settings.LLM_MODEL,
             "embedding_provider": settings.EMBEDDING_PROVIDER,
-            "embedding_model": settings.EMBEDDING_MODEL
+            "embedding_model": settings.EMBEDDING_MODEL,
+            "reranker_model": settings.RERANKER_MODEL,
+            "vector_index": f"FAISS IndexFlatL2 ({settings.FAISS_METRIC})",
         },
         "metrics": {
             "total_documents": doc_count,

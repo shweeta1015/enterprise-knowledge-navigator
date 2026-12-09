@@ -82,13 +82,15 @@ def test_unicode_nfkc_normalization_and_sanitization():
 
 
 def test_empty_query_resilience():
-    """Verify semantic, keyword, and hybrid search handle empty and whitespace queries gracefully."""
+    """Verify SentenceTransformer, FAISS L2, Cross-Encoder, and exact-match search handle empty queries gracefully."""
+    assert vector_index_service.faiss_l2_search("") == []
+    assert vector_index_service.faiss_l2_search("   ") == []
+    assert vector_index_service.reranked_search("") == []
+    assert vector_index_service.reranked_search("   ") == []
     assert vector_index_service.semantic_search("") == []
     assert vector_index_service.semantic_search("   ") == []
-    assert vector_index_service.keyword_search("") == []
-    assert vector_index_service.keyword_search("   ") == []
-    assert vector_index_service.hybrid_search("") == []
-    assert vector_index_service.hybrid_search("   ") == []
+    assert vector_index_service.exact_match_reranked_search("") == []
+    assert vector_index_service.exact_match_reranked_search("   ") == []
 
 
 def test_confidential_document_isolation_and_cross_user_access():

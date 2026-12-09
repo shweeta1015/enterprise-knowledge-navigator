@@ -72,7 +72,10 @@ class ConfirmUploadRequest(BaseModel):
 # Search Schemas
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1, description="Search query string")
-    mode: str = Field(default="hybrid", description="retrieval mode: semantic, keyword, hybrid")
+    mode: str = Field(
+        default="reranked",
+        description="retrieval mode: reranked (SentenceTransformer + FAISS L2 + CrossEncoder), faiss_l2, semantic"
+    )
     top_k: int = Field(default=5, ge=1, le=20)
     document_id: Optional[str] = None
 
@@ -86,10 +89,12 @@ class SearchResultItem(BaseModel):
     content: str
     score: float
     retrieval_mode: str
-    semantic_score: Optional[float] = None
-    keyword_score: Optional[float] = None
-    semantic_rank: Optional[int] = None
-    keyword_rank: Optional[int] = None
+    faiss_id: Optional[int] = None
+    l2_distance: Optional[float] = None
+    euclidean_distance: Optional[float] = None
+    cross_encoder_score: Optional[float] = None
+    faiss_rank: Optional[int] = None
+    rerank_position: Optional[int] = None
     matched_terms: Optional[List[str]] = None
     snippet: Optional[str] = None
     section: Optional[str] = None

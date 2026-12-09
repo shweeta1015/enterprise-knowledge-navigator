@@ -26,7 +26,7 @@ from backend.app.models.document import (
 )
 from backend.app.api.v1.auth import get_optional_current_user, get_current_user, check_document_access
 from backend.app.services.document_processor import document_processor
-from backend.app.services.vector_index import vector_index_service
+from backend.app.services.vector_index import vector_index_service, RetrievalEngineError
 from backend.app.services.knowledge_graph import knowledge_graph_service
 from backend.app.services.evaluation_service import evaluation_service
 from backend.app.services.passage_extractor import extract_search_passage
@@ -148,7 +148,14 @@ def _ingest_validated_file(
             )
             db.add(chunk_rec)
 
-        vector_index_service.add_document_chunks(doc_id, safe_filename, chunks_data)
+        vector_index_service.add_document_chunks(
+            doc_id,
+            safe_filename,
+            chunks_data,
+            owner_id=doc_record.owner_id,
+            access_level=doc_record.access_level or "internal",
+            allowed_roles=doc_record.allowed_roles,
+        )
         entity_count, relation_count = knowledge_graph_service.extract_and_store(db, doc_id, full_text)
         doc_record.entity_count = entity_count
         doc_record.status = "indexed"
@@ -645,7 +652,14 @@ def reprocess_document(
             )
             db.add(chunk_rec)
 
-        vector_index_service.add_document_chunks(document_id, doc.filename, chunks_data)
+        vector_index_service.add_document_chunks(
+            document_id,
+            doc.filename,
+            chunks_data,
+            owner_id=doc.owner_id,
+            access_level=doc.access_level or "internal",
+            allowed_roles=doc.allowed_roles,
+        )
         entity_count, relation_count = knowledge_graph_service.extract_and_store(db, document_id, full_text)
         doc.entity_count = entity_count
         doc.status = "indexed"
@@ -746,29 +760,51 @@ def preview_document_text(
 # 2. HYBRID SEARCH & RETRIEVAL
 # ============================================================================
 
-@router.post("/search", response_model=SearchResponse, summary="Execute Hybrid / Semantic / Keyword Search")
+@router.post("/search", response_model=SearchResponse, summary="Execute Semantic Embedding, FAISS L2, & Cross-Encoder Search")
 def execute_search(
     payload: SearchRequest,
     current_user: Optional[UserRecord] = Depends(get_optional_current_user),
     db: Session = Depends(get_db)
 ):
-    """Executes multi-mode document retrieval (semantic vector, keyword, or hybrid fusion) restricted to authorized documents."""
+    """
+    Executes neural vector retrieval restricted to authorized documents:
+    - reranked (default): Sentence Transformer + FAISS L2 candidate retrieval + Cross-Encoder reranking
+    - faiss_l2 / semantic: Sentence Transformer dense embeddings + FAISS IndexFlatL2 Euclidean search
+    - exact: Case-insensitive exact token match ranked via Cross-Encoder
+    """
     allowed_ids = get_allowed_document_ids(db, current_user)
     if payload.document_id and payload.document_id not in allowed_ids:
         return SearchResponse(query=payload.query, mode=payload.mode, total_found=0, results=[])
 
-    mode = payload.mode.lower()
-    if mode == "semantic":
-        results = vector_index_service.semantic_search(
-            query=payload.query, top_k=payload.top_k, document_id=payload.document_id, allowed_doc_ids=allowed_ids
-        )
-    elif mode == "keyword":
-        results = vector_index_service.keyword_search(
-            query=payload.query, top_k=payload.top_k, document_id=payload.document_id, allowed_doc_ids=allowed_ids
-        )
-    else:
-        results = vector_index_service.hybrid_search(
-            query=payload.query, top_k=payload.top_k, document_id=payload.document_id, allowed_doc_ids=allowed_ids
+    mode = payload.mode.lower().strip()
+    try:
+        if mode in ("faiss_l2", "semantic"):
+            results = vector_index_service.faiss_l2_search(
+                query=payload.query,
+                top_k=payload.top_k,
+                document_id=payload.document_id,
+                allowed_doc_ids=allowed_ids,
+                mode_label=mode,
+            )
+        elif mode in ("exact", "keyword"):
+            results = vector_index_service.exact_match_reranked_search(
+                query=payload.query,
+                top_k=payload.top_k,
+                document_id=payload.document_id,
+                allowed_doc_ids=allowed_ids,
+            )
+        else:
+            results = vector_index_service.reranked_search(
+                query=payload.query,
+                top_k=payload.top_k,
+                document_id=payload.document_id,
+                allowed_doc_ids=allowed_ids,
+            )
+    except RetrievalEngineError as re_err:
+        logger.error(f"Retrieval engine unavailable during search: {re_err}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(re_err),
         )
 
     formatted = []
@@ -788,10 +824,12 @@ def execute_search(
             "content": content_text,
             "score": r.get("score", 0.0),
             "retrieval_mode": r.get("retrieval_mode", mode),
-            "semantic_score": r.get("semantic_score"),
-            "keyword_score": r.get("keyword_score"),
-            "semantic_rank": r.get("semantic_rank"),
-            "keyword_rank": r.get("keyword_rank"),
+            "faiss_id": r.get("faiss_id"),
+            "l2_distance": r.get("l2_distance"),
+            "euclidean_distance": r.get("euclidean_distance"),
+            "cross_encoder_score": r.get("cross_encoder_score"),
+            "faiss_rank": r.get("faiss_rank"),
+            "rerank_position": r.get("rerank_position"),
             "matched_terms": r.get("matched_terms"),
             "snippet": passage_data.get("snippet") or (content_text[:250] + "..." if len(content_text) > 250 else content_text),
             "section": passage_data.get("section"),

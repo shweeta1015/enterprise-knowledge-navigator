@@ -1,91 +1,86 @@
 """
 Machine Learning Core Service for Enterprise Knowledge Navigator.
-Implements foundational statistical NLP and unsupervised Machine Learning:
-- TF-IDF Vectorization (scikit-learn TfidfVectorizer)
-- Mathematical Cosine Similarity Matrix computation
-- Unsupervised Semantic Clustering (scikit-learn KMeans)
-- Automated Keyword and Feature Extraction
+Implements modern neural NLP and unsupervised Machine Learning:
+- Dense Semantic Embeddings (Sentence Transformers: all-MiniLM-L6-v2)
+- Euclidean L2 Distance Ranking (FAISS-compatible L2 geometry)
+- Unsupervised Neural Embedding Clustering (scikit-learn KMeans)
 """
 
 from typing import List, Dict, Any
+import math
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.cluster import KMeans
 
 from backend.app.core.logging import logger
+from backend.app.services.vector_index import vector_index_service
 
 
 class MachineLearningEngine:
-    """Core ML service performing vectorization, similarity metrics, and unsupervised clustering."""
+    """Core ML service performing Sentence Transformer embeddings, L2 distance scoring, and clustering."""
 
     def __init__(self):
-        self.vectorizer = TfidfVectorizer(
-            stop_words='english',
-            ngram_range=(1, 2),
-            max_features=500
-        )
-        logger.info("MachineLearningEngine initialized with scikit-learn TfidfVectorizer.")
+        logger.info("MachineLearningEngine initialized with Sentence Transformer embeddings & Euclidean L2 geometry.")
 
     def compute_similarity(self, query: str, documents: List[str]) -> List[Dict[str, Any]]:
         """
-        Computes cosine similarity between a target query and candidate documents.
-        Uses TF-IDF feature space representation.
+        Computes Euclidean (L2) distance and bounded relevance score between a query
+        and candidate documents using pretrained Sentence Transformer embeddings.
         """
         if not documents:
             return []
 
-        corpus = [query] + documents
-        tfidf_matrix = self.vectorizer.fit_transform(corpus)
-
-        # Query vector is at index 0, document vectors are from index 1 onward
-        query_vec = tfidf_matrix[0:1]
-        doc_vecs = tfidf_matrix[1:]
-
-        # Compute cosine similarity: dot(A, B) / (norm(A) * norm(B))
-        similarities = cosine_similarity(query_vec, doc_vecs).flatten()
+        model = vector_index_service.get_embedding_model()
+        q_vec = model.encode([query], convert_to_numpy=True, normalize_embeddings=False)[0].astype(np.float32)
+        doc_vecs = model.encode(documents, convert_to_numpy=True, normalize_embeddings=False).astype(np.float32)
 
         results = []
-        for idx, (doc, score) in enumerate(zip(documents, similarities)):
+        for idx, (doc, d_vec) in enumerate(zip(documents, doc_vecs)):
+            l2_sq = float(np.sum((q_vec - d_vec) ** 2))
+            euclidean_dist = math.sqrt(max(0.0, l2_sq))
+            relevance_score = round(1.0 / (1.0 + euclidean_dist), 4)
             results.append({
                 "document_index": idx,
                 "text": doc,
-                "similarity_score": round(float(score), 4)
+                "similarity_score": relevance_score,
+                "l2_distance": round(l2_sq, 4),
             })
 
-        # Rank documents by highest similarity
-        results.sort(key=lambda x: x["similarity_score"], reverse=True)
+        # Rank documents by smallest Euclidean L2 distance (highest bounded score)
+        results.sort(key=lambda x: x["l2_distance"])
         return results
 
     def cluster_documents(self, documents: List[str], num_clusters: int = 2) -> Dict[str, Any]:
         """
-        Groups document texts using scikit-learn KMeans unsupervised clustering.
-        Extracts dominant terms per cluster centroid.
+        Groups document texts using scikit-learn KMeans unsupervised clustering
+        over Sentence Transformer dense embeddings and extracts representative topic keywords.
         """
         if len(documents) < num_clusters:
             num_clusters = max(1, len(documents))
 
-        tfidf_matrix = self.vectorizer.fit_transform(documents)
-        feature_names = np.array(self.vectorizer.get_feature_names_out())
+        model = vector_index_service.get_embedding_model()
+        doc_vecs = model.encode(documents, convert_to_numpy=True, normalize_embeddings=False).astype(np.float32)
 
-        kmeans = KMeans(n_clusters=num_clusters, random_state=42, n_init='auto')
-        kmeans.fit(tfidf_matrix)
-
+        kmeans = KMeans(n_clusters=num_clusters, random_state=42, n_init="auto")
+        kmeans.fit(doc_vecs)
         labels = kmeans.labels_.tolist()
 
-        # Identify top descriptive keywords per cluster centroid
         clusters_info = []
-        order_centroids = kmeans.cluster_centers_.argsort()[:, ::-1]
+        stop_words = {"the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "into", "must", "use"}
 
         for i in range(num_clusters):
-            top_keyword_indices = order_centroids[i, :4]
-            top_keywords = [feature_names[ind] for ind in top_keyword_indices if ind < len(feature_names)]
-            
             cluster_members = [
                 {"index": idx, "text": documents[idx]}
                 for idx, cluster_id in enumerate(labels)
                 if cluster_id == i
             ]
+            # Derive representative descriptive terms directly from member texts
+            freq: Dict[str, int] = {}
+            for m in cluster_members:
+                for tok in m["text"].lower().split():
+                    cleaned = "".join(ch for ch in tok if ch.isalnum() or ch == "-")
+                    if len(cleaned) >= 3 and cleaned not in stop_words:
+                        freq[cleaned] = freq.get(cleaned, 0) + 1
+            top_keywords = [w for w, _ in sorted(freq.items(), key=lambda kv: kv[1], reverse=True)[:4]]
 
             clusters_info.append({
                 "cluster_id": i,
@@ -95,7 +90,7 @@ class MachineLearningEngine:
             })
 
         return {
-            "algorithm": "K-Means (Unsupervised Clustering)",
+            "algorithm": "K-Means on Sentence Transformer Embeddings",
             "clusters_count": num_clusters,
             "clusters": clusters_info
         }

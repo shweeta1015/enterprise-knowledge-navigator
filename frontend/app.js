@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     assistant: { title: "Search & Ask AI", subtitle: "Factual Retrieval-Augmented Generation & GraphRAG Synthesis" },
     documents: { title: "Document Library & Validation Agent", subtitle: "LangGraph Validation, VLM Visual Inspection & Indexing Pipeline" },
     collections: { title: "Collections & Folders", subtitle: "Department, Project & Security Domain Document Categorization" },
-    search: { title: "Hybrid Search & Retrieval", subtitle: "Multi-Mode Vector Similarity & Lexical Keyword Search" },
+    search: { title: "Semantic & FAISS L2 Search", subtitle: "Sentence Transformer Embeddings, FAISS Euclidean L2 & Cross-Encoder Reranking" },
     saved: { title: "Saved Insights & Bookmarks", subtitle: "Bookmarked Answers, Citations, Annotations & Knowledge Snippets" },
     history: { title: "Search History & Telemetry", subtitle: "Chronological Search Audit Trail & Retrieved Document Chunks" },
     graph: { title: "Enterprise Knowledge Graph", subtitle: "Interactive Semantic Entity & Relationship Topology" },
@@ -1447,9 +1447,13 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (res.ok) {
-        const engineLabel = data.synthesis_engine === 'groq_llm_verified'
-          ? 'Cloud LLM (Groq Llama-3.3-70B)'
-          : (data.synthesis_engine === 'graphrag_extractive_verified' ? 'Graph Relational Extractive' : 'Local Deterministic Extractive');
+        const engineLabel = data.synthesis_engine === 'graphrag_gemini_llm_verified'
+          ? 'Cloud LLM (Gemini + GraphRAG)'
+          : (data.synthesis_engine === 'gemini_llm_verified'
+            ? 'Cloud LLM (Gemini)'
+            : (data.synthesis_engine === 'groq_llm_verified'
+              ? 'Cloud LLM (Groq Llama-3.3-70B)'
+              : (data.synthesis_engine === 'graphrag_extractive_verified' ? 'Graph Relational Extractive' : 'Local Deterministic Extractive')));
         if (data.verification_status === 'verified') {
           chatModeBadge.innerHTML = `<span style="color: #047857; font-weight: 600;">✓ Verified (${Math.round((data.claim_support_rate || 1.0) * 100)}% Grounded)</span> • ${escapeHtml(data.retrieval_mode)} <span style="font-size: 0.72rem; color: var(--text-muted); padding: 1px 6px; border: 1px solid var(--border-color); border-radius: 4px; margin-left: 4px;">${engineLabel}</span>`;
         } else if (data.verification_status === 'partially_verified') {
@@ -2391,7 +2395,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     searchCountSubtitle.textContent = "Searching...";
     searchResultsCard.style.display = 'block';
-    searchResultsList.innerHTML = '<p style="color: var(--text-muted); padding: 1rem 0;">🔍 Querying enterprise vector space & keyword indexes...</p>';
+    searchResultsList.innerHTML = '<p style="color: var(--text-muted); padding: 1rem 0;">🔍 Encoding Sentence Transformer query embedding, querying FAISS IndexFlatL2 &amp; running Cross-Encoder reranking...</p>';
     if (executeSearchBtn) executeSearchBtn.disabled = true;
 
     try {
@@ -2416,7 +2420,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="background: var(--bg-lavender); border: 1px dashed var(--border-color); border-radius: 8px; padding: 2rem; text-align: center;">
               <p style="color: var(--text-muted); margin-bottom: 0.75rem;">No matching passages found for "${escapeHtml(q)}".</p>
               <div style="display: flex; justify-content: center; gap: 0.5rem;">
-                <button class="btn btn-secondary btn-sm" onclick="document.getElementById('searchModeSelect').value='keyword'; executeSearch();">Try Exact Keyword Search</button>
+                <button class="btn btn-secondary btn-sm" onclick="document.getElementById('searchModeSelect').value='faiss_l2'; executeSearch();">Try FAISS L2 Vector Search</button>
                 <button class="btn btn-primary btn-sm" onclick="switchView('assistant'); document.getElementById('askInput').value='${escapeHtml(q)}'; executeAsk();">Ask AI Assistant</button>
               </div>
             </div>
@@ -2463,19 +2467,16 @@ document.addEventListener('DOMContentLoaded', () => {
         searchResultsList.innerHTML = data.results.map((item, idx) => {
           let badgeHtml = '';
           const scorePercent = (item.score <= 1.0) ? (item.score * 100).toFixed(1) : parseFloat(item.score).toFixed(1);
+          const l2Str = (item.l2_distance !== null && item.l2_distance !== undefined) ? parseFloat(item.l2_distance).toFixed(4) : '—';
+          const ceStr = (item.cross_encoder_score !== null && item.cross_encoder_score !== undefined) ? parseFloat(item.cross_encoder_score).toFixed(3) : '—';
+          const faissRankStr = item.faiss_rank ? `#${item.faiss_rank}` : '—';
 
-          if (item.retrieval_mode === 'keyword') {
-            const termsStr = item.matched_terms && item.matched_terms.length > 0
-              ? ` (${item.matched_terms.length} matched: ${escapeHtml(item.matched_terms.slice(0, 3).join(', '))})`
-              : '';
-            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; font-weight: 600;">🏷️ Exact Keyword Match | Score: ${scorePercent}%${termsStr}</span>`;
-          } else if (item.retrieval_mode === 'semantic') {
-            const rawSim = item.semantic_score ? parseFloat(item.semantic_score).toFixed(4) : parseFloat(item.score).toFixed(4);
-            badgeHtml = `<span class="badge-tag" style="background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; font-weight: 600;">🧠 Semantic Vector Match | Cosine Sim: ${rawSim} (${scorePercent}%)</span>`;
+          if (item.retrieval_mode === 'faiss_l2' || item.retrieval_mode === 'semantic') {
+            badgeHtml = `<span class="badge-tag" style="background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; font-weight: 600;">🧠 FAISS IndexFlatL2 (Euclidean) | L2 Dist: ${l2Str} (Score: ${scorePercent}%)</span>`;
+          } else if (item.retrieval_mode === 'exact_cross_encoder' || item.retrieval_mode === 'keyword') {
+            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; font-weight: 600;">🏷️ Exact Match + Cross-Encoder | Logit: ${ceStr} (${scorePercent}%)</span>`;
           } else {
-            const semRankStr = item.semantic_rank ? `#${item.semantic_rank}` : '—';
-            const kwRankStr = item.keyword_rank ? `#${item.keyword_rank}` : '—';
-            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: 600;">⚡ Hybrid Fusion (RRF) | Score: ${scorePercent}% [Semantic: ${semRankStr}, Keyword: ${kwRankStr}]</span>`;
+            badgeHtml = `<span class="badge-tag" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: 600;">⚡ Cross-Encoder Reranked (FAISS L2) | Logit: ${ceStr} (${scorePercent}%) [FAISS Rank: ${faissRankStr}, L2: ${l2Str}]</span>`;
           }
 
           const displaySnippet = item.snippet || (item.content.length > 250 ? item.content.slice(0, 250) + '...' : item.content);
@@ -2555,7 +2556,7 @@ document.addEventListener('DOMContentLoaded', () => {
           answer: content,
           mode: 'search_passage',
           citations: [{ filename: filename, page_number: pageNumber, chunk_index: 0 }],
-          user_notes: `Saved from Hybrid Search results on ${new Date().toLocaleDateString()}`
+          user_notes: `Saved from FAISS L2 Vector Search results on ${new Date().toLocaleDateString()}`
         })
       });
       if (res.ok) {
@@ -3648,7 +3649,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (sysTestSimBtn) {
     sysTestSimBtn.addEventListener('click', async () => {
-      sysMlOutput.textContent = "Calculating Scikit-Learn TF-IDF Cosine Similarity...";
+      sysMlOutput.textContent = "Computing Sentence Transformer Embeddings & Euclidean L2 Distances...";
       try {
         const res = await fetch('/api/v1/ml/similarity', {
           method: 'POST',
@@ -4206,7 +4207,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const searchInput = document.getElementById('searchInput');
             const modeSelect = document.getElementById('searchModeSelect');
             if (searchInput) searchInput.value = query;
-            if (modeSelect) modeSelect.value = mode;
+            if (modeSelect) {
+              const normalizedMode = (mode === 'hybrid') ? 'reranked' : ((mode === 'keyword') ? 'faiss_l2' : (mode || 'reranked'));
+              modeSelect.value = normalizedMode;
+            }
             switchView('search');
             executeSearch();
           });
@@ -4420,7 +4424,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (data.preferences) {
           const pref = data.preferences;
-          if (document.getElementById('prefDefaultMode')) document.getElementById('prefDefaultMode').value = pref.default_search_mode || 'hybrid';
+          const rawPrefMode = pref.default_search_mode || 'reranked';
+          const normalizedPrefMode = (rawPrefMode === 'hybrid') ? 'reranked' : ((rawPrefMode === 'keyword') ? 'faiss_l2' : rawPrefMode);
+          if (document.getElementById('prefDefaultMode')) document.getElementById('prefDefaultMode').value = normalizedPrefMode;
           if (document.getElementById('prefTopK')) document.getElementById('prefTopK').value = pref.default_top_k || 5;
           if (document.getElementById('prefGraphRag')) document.getElementById('prefGraphRag').checked = pref.graphrag_enabled !== false;
           if (document.getElementById('prefCompactView')) document.getElementById('prefCompactView').checked = !!pref.compact_table_view;

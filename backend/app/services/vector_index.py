@@ -1,449 +1,595 @@
 """
-Persistent Vector Index & Hybrid Retrieval Service.
+Persistent Neural Retrieval Engine using Sentence Transformers, FAISS L2, and Cross-Encoder Reranking.
 Implements:
-- Okapi BM25 Lexical Inverted Index with Length Normalization & Exact Phrase Matching
-- Dense Concept Vector Space via Latent Semantic Analysis (TruncatedSVD + Sublinear TF-IDF)
-- Reciprocal Rank Fusion (RRF) Hybrid Search with Rank & Score Provenance Tracking
-- Top-K Filtering by Document Scope & RBAC Permissions
-- Disk Persistence in data/vector_store/
+- Dense Semantic Embeddings via SentenceTransformer (sentence-transformers/all-MiniLM-L6-v2)
+- Persistent SHA-256 Content-Hashed Embedding Cache to avoid redundant re-embedding
+- Explicit Euclidean / L2 Distance Vector Indexing via FAISS (faiss.IndexFlatL2)
+- Pairwise Cross-Encoder Relevance Reranking (cross-encoder/ms-marco-MiniLM-L-6-v2)
+- Strict RBAC Document & User Permission Filtering
 """
 
+import hashlib
 import json
 import math
+import os
 import pickle
 import re
-from collections import Counter
+import threading
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple, Set
 
+import faiss
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
-from sklearn.decomposition import TruncatedSVD
-from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 
 
-class BM25Index:
-    """
-    Okapi BM25 Lexical Inverted Index with document length normalization
-    and exact phrase matching.
-    """
-
-    def __init__(self, k1: float = 1.5, b: float = 0.75):
-        self.k1 = k1
-        self.b = b
-        self.doc_count = 0
-        self.avgdl = 0.0
-        self.doc_lengths: List[int] = []
-        self.doc_tokens: List[List[str]] = []
-        self.doc_freqs: Dict[str, int] = {}
-        self.idf: Dict[str, float] = {}
-
-    def fit(self, corpus: List[str]):
-        self.doc_count = len(corpus)
-        if self.doc_count == 0:
-            self.avgdl = 0.0
-            self.doc_lengths = []
-            self.doc_tokens = []
-            self.doc_freqs = {}
-            self.idf = {}
-            return
-
-        self.doc_lengths = []
-        self.doc_tokens = []
-        self.doc_freqs = {}
-
-        for doc in corpus:
-            tokens = self._tokenize(doc)
-            self.doc_tokens.append(tokens)
-            self.doc_lengths.append(len(tokens))
-            unique_tokens = set(tokens)
-            for t in unique_tokens:
-                self.doc_freqs[t] = self.doc_freqs.get(t, 0) + 1
-
-        self.avgdl = sum(self.doc_lengths) / max(self.doc_count, 1)
-
-        # Standard BM25 IDF formula: ln((N - n + 0.5) / (n + 0.5) + 1.0)
-        self.idf = {}
-        for term, df in self.doc_freqs.items():
-            self.idf[term] = math.log((self.doc_count - df + 0.5) / (df + 0.5) + 1.0)
-
-    @staticmethod
-    def _tokenize(text: str) -> List[str]:
-        # Preserve alphanumerics and hyphens (e.g. aes-256, sha-256, tls-1.2, wfh, hr)
-        clean_text = text.lower().replace('/', ' ').replace('\\', ' ')
-        raw_tokens = re.findall(r'[a-zA-Z0-9_\-]+', clean_text)
-        return [t.strip('-') for t in raw_tokens if len(t.strip('-')) >= 2]
-
-    def score_query(self, query: str, doc_idx: int, raw_doc_text: str) -> Tuple[float, List[str]]:
-        if doc_idx >= len(self.doc_tokens):
-            return 0.0, []
-
-        tokens = self.doc_tokens[doc_idx]
-        dl = self.doc_lengths[doc_idx]
-        if dl == 0:
-            return 0.0, []
-
-        q_tokens = self._tokenize(query)
-        if not q_tokens:
-            return 0.0, []
-
-        content_tokens = [t for t in q_tokens if t not in ENGLISH_STOP_WORDS]
-        active_tokens = content_tokens if content_tokens else q_tokens
-
-        doc_tf = Counter(tokens)
-        score = 0.0
-        matched_terms = []
-
-        for qt in active_tokens:
-            if qt in doc_tf:
-                tf = doc_tf[qt]
-                idf = self.idf.get(qt, 0.5)
-                num = tf * (self.k1 + 1.0)
-                denom = tf + self.k1 * (1.0 - self.b + self.b * (dl / max(self.avgdl, 1.0)))
-                score += idf * (num / denom)
-                matched_terms.append(qt)
-
-        # Coverage scaling: prioritize chunks that cover more distinct content terms from the query
-        if active_tokens and matched_terms:
-            coverage = len(matched_terms) / len(active_tokens)
-            score *= (0.6 + 0.6 * coverage)
-
-        # Exact phrase bonus: consecutive query tokens appearing in chunk text
-        clean_doc = raw_doc_text.lower()
-        if len(q_tokens) >= 2:
-            exact_q = " ".join(q_tokens)
-            if exact_q in clean_doc:
-                score += 5.0 + len(q_tokens) * 0.5
-            else:
-                for i in range(len(q_tokens) - 1):
-                    bigram = f"{q_tokens[i]} {q_tokens[i+1]}"
-                    if bigram in clean_doc:
-                        score += 1.5
-
-        return score, list(set(matched_terms))
+class RetrievalEngineError(RuntimeError):
+    """Raised when SentenceTransformer, FAISS L2, or Cross-Encoder fails explicitly (no silent fallback)."""
 
 
-class DenseSemanticModel:
-    """
-    Dense Semantic Concept Space using Latent Semantic Analysis (TruncatedSVD on TF-IDF n-grams).
-    Enables semantic conceptual retrieval even when query terms differ lexically.
-    """
+_HIGHLIGHT_STOPS = {
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+    "into", "what", "when", "where", "which", "who", "how", "why", "many", "much",
+    "does", "can", "could", "should", "must", "per", "about", "there", "their"
+}
 
-    def __init__(self, n_components: int = 40):
-        self.n_components = n_components
-        self.vectorizer: Optional[TfidfVectorizer] = None
-        self.svd: Optional[TruncatedSVD] = None
-        self.dense_matrix: Optional[np.ndarray] = None
 
-    def fit(self, corpus: List[str]):
-        if not corpus:
-            self.vectorizer = None
-            self.svd = None
-            self.dense_matrix = None
-            return
+def _compute_content_hash(text: str) -> str:
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
-        self.vectorizer = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2),
-            sublinear_tf=True,
-            max_features=25000
-        )
-        tfidf_mat = self.vectorizer.fit_transform(corpus)
 
-        n_samples, n_features = tfidf_mat.shape
-        n_comp = min(self.n_components, n_samples - 1, n_features - 1)
-        if n_comp >= 2:
-            self.svd = TruncatedSVD(n_components=n_comp, random_state=42)
-            dense_mat = self.svd.fit_transform(tfidf_mat)
-            norms = np.linalg.norm(dense_mat, axis=1, keepdims=True)
-            norms[norms == 0] = 1.0
-            self.dense_matrix = dense_mat / norms
-        else:
-            self.svd = None
-            self.dense_matrix = tfidf_mat
-
-    def score_query(self, query: str) -> np.ndarray:
-        if self.vectorizer is None or self.dense_matrix is None:
-            return np.array([])
-
-        try:
-            q_tfidf = self.vectorizer.transform([query])
-            if self.svd is not None:
-                q_dense = self.svd.transform(q_tfidf)
-                norm = np.linalg.norm(q_dense)
-                if norm > 0:
-                    q_dense = q_dense / norm
-                    sims = np.dot(self.dense_matrix, q_dense.T).flatten()
-                    return np.clip(sims, -1.0, 1.0)
-                else:
-                    return np.zeros(self.dense_matrix.shape[0])
-            else:
-                sims = cosine_similarity(q_tfidf, self.dense_matrix).flatten()
-                return np.clip(sims, 0.0, 1.0)
-        except Exception as e:
-            logger.warning(f"Dense semantic scoring exception: {e}")
-            return np.zeros(self.dense_matrix.shape[0] if hasattr(self.dense_matrix, "shape") else 0)
+def _extract_highlight_terms(query: str, content: str) -> List[str]:
+    """Extracts lowercase query token overlaps strictly for UI passage highlighting (non-scoring)."""
+    q_tokens = re.findall(r'[a-zA-Z0-9_\-]{2,}', (query or "").lower())
+    c_lower = (content or "").lower()
+    matched = []
+    for tok in q_tokens:
+        clean_tok = tok.strip("-")
+        if len(clean_tok) >= 2 and clean_tok not in _HIGHLIGHT_STOPS and clean_tok in c_lower:
+            if clean_tok not in matched:
+                matched.append(clean_tok)
+    return matched
 
 
 class VectorIndexService:
-    """Manages document chunk embeddings, vector store persistence, and hybrid search."""
+    """Manages Sentence Transformer embeddings, persistent FAISS L2 index, and Cross-Encoder reranking."""
 
     def __init__(self):
         self.store_dir = settings.VECTOR_STORE_DIR
-        self.index_file = self.store_dir / "hybrid_index.pkl"
+        self.faiss_index_file = self.store_dir / "faiss_l2.index"
         self.chunks_meta_file = self.store_dir / "chunks_metadata.json"
+        self.embeddings_cache_file = self.store_dir / "embeddings_cache.pkl"
+        self.legacy_index_file = self.store_dir / "hybrid_index.pkl"
 
-        self.vectorizer: Optional[TfidfVectorizer] = None
-        self.tfidf_matrix = None
-        self.bm25_model = BM25Index()
-        self.dense_model = DenseSemanticModel()
+        self.embedding_model_name = (
+            getattr(settings, "EMBEDDING_MODEL", "") or "sentence-transformers/all-MiniLM-L6-v2"
+        )
+        self.reranker_model_name = (
+            getattr(settings, "RERANKER_MODEL", "") or "cross-encoder/ms-marco-MiniLM-L-6-v2"
+        )
+
+        self._model_lock = threading.RLock()
+        self._embedding_model = None
+        self._cross_encoder = None
+        self._embedding_load_error: Optional[str] = None
+        self._reranker_load_error: Optional[str] = None
+
+        self.faiss_index: Optional[faiss.IndexFlatL2] = None
+        self.embedding_cache: Dict[str, np.ndarray] = {}
         self.chunks: List[Dict[str, Any]] = []
+        self._needs_faiss_rebuild = False
+
         self.load_index()
 
-    def load_index(self):
-        """Loads persistent vector index and metadata from disk if available."""
-        try:
-            if self.index_file.exists() and self.chunks_meta_file.exists():
-                with open(self.index_file, "rb") as f:
-                    data = pickle.load(f)
-                    self.vectorizer = data.get("vectorizer")
-                    self.tfidf_matrix = data.get("tfidf_matrix")
-                    self.dense_model = data.get("dense_model") or DenseSemanticModel()
-                    self.bm25_model = data.get("bm25_model") or BM25Index()
+    # ------------------------------------------------------------------
+    # Model Lifecycle (Lazy CPU Loading with Explicit Error Reporting)
+    # ------------------------------------------------------------------
 
+    @staticmethod
+    def _configure_cpu_model_env():
+        """Prevents Windows console/DEVNULL tqdm [Errno 22] errors during weight loading."""
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        os.environ.setdefault("TQDM_DISABLE", "1")
+        try:
+            from transformers.utils import logging as hf_logging
+            hf_logging.disable_progress_bar()
+        except Exception:
+            pass
+
+    def get_embedding_model(self):
+        """Loads and caches the Sentence Transformer bi-encoder model on CPU."""
+        if self._embedding_model is not None:
+            return self._embedding_model
+        with self._model_lock:
+            if self._embedding_model is not None:
+                return self._embedding_model
+            try:
+                self._configure_cpu_model_env()
+                from sentence_transformers import SentenceTransformer
+
+                try:
+                    model = SentenceTransformer(self.embedding_model_name, device="cpu", local_files_only=True)
+                except Exception:
+                    model = SentenceTransformer(self.embedding_model_name, device="cpu")
+                self._embedding_model = model
+                self._embedding_load_error = None
+                logger.info(f"Loaded SentenceTransformer model '{self.embedding_model_name}' on CPU.")
+                return self._embedding_model
+            except Exception as e:
+                self._embedding_load_error = f"Failed to load SentenceTransformer model '{self.embedding_model_name}': {e}"
+                logger.error(self._embedding_load_error)
+                raise RetrievalEngineError(self._embedding_load_error) from e
+
+    def get_cross_encoder(self):
+        """Loads and caches the Sentence Transformers Cross-Encoder reranking model on CPU."""
+        if self._cross_encoder is not None:
+            return self._cross_encoder
+        with self._model_lock:
+            if self._cross_encoder is not None:
+                return self._cross_encoder
+            try:
+                self._configure_cpu_model_env()
+                from sentence_transformers import CrossEncoder
+
+                try:
+                    reranker = CrossEncoder(self.reranker_model_name, device="cpu", local_files_only=True)
+                except Exception:
+                    reranker = CrossEncoder(self.reranker_model_name, device="cpu")
+                self._cross_encoder = reranker
+                self._reranker_load_error = None
+                logger.info(f"Loaded CrossEncoder model '{self.reranker_model_name}' on CPU.")
+                return self._cross_encoder
+            except Exception as e:
+                self._reranker_load_error = f"Failed to load CrossEncoder model '{self.reranker_model_name}': {e}"
+                logger.error(self._reranker_load_error)
+                raise RetrievalEngineError(self._reranker_load_error) from e
+
+    def preload_models(self) -> Dict[str, Any]:
+        """Explicitly preloads both SentenceTransformer and CrossEncoder models."""
+        self.get_embedding_model()
+        self.get_cross_encoder()
+        return self.get_engine_status()
+
+    def get_engine_status(self) -> Dict[str, Any]:
+        return {
+            "embedding_model": self.embedding_model_name,
+            "embedding_loaded": self._embedding_model is not None,
+            "embedding_error": self._embedding_load_error,
+            "reranker_model": self.reranker_model_name,
+            "reranker_loaded": self._cross_encoder is not None,
+            "reranker_error": self._reranker_load_error,
+            "faiss_index_type": "faiss.IndexFlatL2",
+            "distance_metric": "Euclidean (L2)",
+            "indexed_chunks": len(self.chunks),
+            "faiss_vectors": int(self.faiss_index.ntotal) if self.faiss_index is not None else 0,
+            "cached_embeddings": len(self.embedding_cache),
+        }
+
+    # ------------------------------------------------------------------
+    # Disk Persistence & Caching
+    # ------------------------------------------------------------------
+
+    def load_index(self):
+        """Loads persisted FAISS L2 index, chunk metadata, and embedding cache from disk."""
+        try:
+            if self.embeddings_cache_file.exists():
+                with open(self.embeddings_cache_file, "rb") as f:
+                    loaded_cache = pickle.load(f)
+                    if isinstance(loaded_cache, dict):
+                        self.embedding_cache = loaded_cache
+
+            if self.chunks_meta_file.exists():
                 with open(self.chunks_meta_file, "r", encoding="utf-8") as f:
                     self.chunks = json.load(f)
-
-                # Rebuild if models were not previously saved or lack matrix
-                if self.chunks and (self.dense_model.dense_matrix is None or self.bm25_model.doc_count == 0):
-                    self._rebuild_index()
-
-                logger.info(f"Loaded {len(self.chunks)} persistent chunks into vector search index.")
             else:
                 self.chunks = []
-                self.vectorizer = None
-                self.tfidf_matrix = None
-                self.bm25_model = BM25Index()
-                self.dense_model = DenseSemanticModel()
+
+            if self.faiss_index_file.exists() and self.chunks:
+                loaded_idx = faiss.read_index(str(self.faiss_index_file))
+                if int(loaded_idx.ntotal) == len(self.chunks):
+                    self.faiss_index = loaded_idx
+                    self._needs_faiss_rebuild = False
+                else:
+                    logger.warning(
+                        f"FAISS L2 vector count ({loaded_idx.ntotal}) differs from metadata count ({len(self.chunks)}); "
+                        "marking index for rebuild."
+                    )
+                    self.faiss_index = None
+                    self._needs_faiss_rebuild = True
+            elif self.chunks:
+                self.faiss_index = None
+                self._needs_faiss_rebuild = True
+            else:
+                self.faiss_index = None
+                self._needs_faiss_rebuild = False
+
+            logger.info(
+                f"Loaded {len(self.chunks)} chunk metadata record(s), "
+                f"{len(self.embedding_cache)} cached embedding(s), "
+                f"FAISS L2 vectors={int(self.faiss_index.ntotal) if self.faiss_index is not None else 0}."
+            )
         except Exception as e:
-            logger.error(f"Failed to load vector index: {e}. Initializing fresh index.")
+            logger.error(f"Failed to load FAISS L2 index from disk: {e}. Initializing clean index state.")
             self.chunks = []
-            self.vectorizer = None
-            self.tfidf_matrix = None
-            self.bm25_model = BM25Index()
-            self.dense_model = DenseSemanticModel()
+            self.faiss_index = None
+            self.embedding_cache = {}
+            self._needs_faiss_rebuild = False
 
     def save_index(self):
-        """Persists current vector matrix and chunk metadata to disk."""
+        """Persists FAISS L2 index, chunk metadata, and embedding cache to disk."""
         try:
             self.store_dir.mkdir(parents=True, exist_ok=True)
-            with open(self.index_file, "wb") as f:
-                pickle.dump({
-                    "vectorizer": self.vectorizer,
-                    "tfidf_matrix": self.tfidf_matrix,
-                    "dense_model": self.dense_model,
-                    "bm25_model": self.bm25_model
-                }, f)
+            if self.faiss_index is not None:
+                faiss.write_index(self.faiss_index, str(self.faiss_index_file))
+            elif self.faiss_index_file.exists():
+                self.faiss_index_file.unlink(missing_ok=True)
 
             with open(self.chunks_meta_file, "w", encoding="utf-8") as f:
                 json.dump(self.chunks, f, indent=2, default=str)
-            logger.info(f"Persisted vector index with {len(self.chunks)} chunks to {self.store_dir}")
+
+            with open(self.embeddings_cache_file, "wb") as f:
+                pickle.dump(self.embedding_cache, f)
+
+            if self.legacy_index_file.exists():
+                self.legacy_index_file.unlink(missing_ok=True)
+
+            logger.info(
+                f"Persisted FAISS IndexFlatL2 ({int(self.faiss_index.ntotal) if self.faiss_index else 0} vectors) "
+                f"and {len(self.chunks)} metadata record(s) to {self.store_dir}."
+            )
         except Exception as e:
-            logger.error(f"Failed to save vector index to disk: {e}")
+            msg = f"Failed to persist FAISS L2 index to disk: {e}"
+            logger.error(msg)
+            raise RetrievalEngineError(msg) from e
+
+    # ------------------------------------------------------------------
+    # Embedding Generation with Persistent Caching
+    # ------------------------------------------------------------------
+
+    def _encode_chunks_cached(self, chunks: List[Dict[str, Any]]) -> np.ndarray:
+        """Generates unnormalized SentenceTransformer embeddings using SHA-256 content caching."""
+        if not chunks:
+            return np.empty((0, 0), dtype=np.float32)
+
+        texts_to_encode: List[str] = []
+        hashes_to_encode: List[str] = []
+        missing_seen: Set[str] = set()
+
+        for c in chunks:
+            content = c.get("content", "")
+            chash = c.get("content_hash") or _compute_content_hash(content)
+            c["content_hash"] = chash
+            if chash not in self.embedding_cache and chash not in missing_seen:
+                missing_seen.add(chash)
+                hashes_to_encode.append(chash)
+                texts_to_encode.append(content)
+
+        if texts_to_encode:
+            model = self.get_embedding_model()
+            new_vecs = model.encode(
+                texts_to_encode,
+                batch_size=32,
+                show_progress_bar=False,
+                convert_to_numpy=True,
+                normalize_embeddings=False,
+            )
+            new_vecs = np.asarray(new_vecs, dtype=np.float32)
+            for h, vec in zip(hashes_to_encode, new_vecs):
+                self.embedding_cache[h] = vec.astype(np.float32)
+            logger.info(f"Encoded {len(texts_to_encode)} new chunk(s) with SentenceTransformer (cache hits={len(chunks) - len(texts_to_encode)}).")
+
+        ordered = [self.embedding_cache[c["content_hash"]] for c in chunks]
+        return np.ascontiguousarray(np.vstack(ordered), dtype=np.float32)
+
+    def encode_query(self, query: str) -> np.ndarray:
+        """Converts a user question into an unnormalized SentenceTransformer query embedding."""
+        if not query or not query.strip():
+            raise ValueError("Query must be a non-empty string.")
+        model = self.get_embedding_model()
+        q_vec = model.encode(
+            [query.strip()],
+            show_progress_bar=False,
+            convert_to_numpy=True,
+            normalize_embeddings=False,
+        )
+        return np.ascontiguousarray(np.asarray(q_vec, dtype=np.float32))
+
+    # ------------------------------------------------------------------
+    # Index Construction & Synchronization
+    # ------------------------------------------------------------------
+
+    def _rebuild_index(self):
+        """Rebuilds the explicit FAISS IndexFlatL2 (Euclidean L2) vector index from active chunks."""
+        if not self.chunks:
+            self.faiss_index = None
+            self._needs_faiss_rebuild = False
+            return
+
+        vectors = self._encode_chunks_cached(self.chunks)
+        dim = int(vectors.shape[1])
+        index = faiss.IndexFlatL2(dim)
+        index.add(vectors)
+        for faiss_id, chunk in enumerate(self.chunks):
+            chunk["faiss_id"] = faiss_id
+
+        self.faiss_index = index
+        self._needs_faiss_rebuild = False
+        logger.info(f"Rebuilt FAISS IndexFlatL2 (dim={dim}, metric=L2) with {index.ntotal} chunk vectors.")
+
+    def _ensure_faiss_index(self):
+        """Guarantees the FAISS L2 index is built and synchronized with self.chunks."""
+        if not self.chunks:
+            self.faiss_index = None
+            self._needs_faiss_rebuild = False
+            return
+        if self.faiss_index is None or self._needs_faiss_rebuild or int(self.faiss_index.ntotal) != len(self.chunks):
+            self._rebuild_index()
+            self.save_index()
 
     def sync_with_database(self, db):
         """
-        Synchronizes vector index chunks directly with active indexed documents in SQLite.
-        Purges any orphaned chunks whose document_id does not exist in the database with status 'indexed'.
+        Synchronizes FAISS L2 vectors and metadata with all 'indexed' accepted documents in SQLite.
+        Reuses cached embeddings for unchanged documents and cleans orphaned chunks.
         """
-        try:
-            from backend.app.models.document import DocumentRecord, ChunkRecord
-            active_docs = {d.id: d.filename for d in db.query(DocumentRecord).filter(DocumentRecord.status == "indexed").all()}
-            if not active_docs:
-                self.chunks = []
-                self._rebuild_index()
-                self.save_index()
-                return
+        from backend.app.models.document import DocumentRecord, ChunkRecord
 
-            db_chunks = db.query(ChunkRecord).filter(ChunkRecord.document_id.in_(active_docs.keys())).all()
-            synced_chunks = []
-            for c in db_chunks:
-                synced_chunks.append({
-                    "chunk_id": c.id,
-                    "document_id": c.document_id,
-                    "filename": active_docs.get(c.document_id, "unknown"),
-                    "chunk_index": c.chunk_index,
-                    "page_number": c.page_number,
-                    "content": c.content,
-                    "token_count": c.token_count
-                })
-
-            self.chunks = synced_chunks
+        active_docs = {
+            d.id: d
+            for d in db.query(DocumentRecord).filter(DocumentRecord.status == "indexed").all()
+            if (getattr(d, "validation_status", "accepted") or "accepted") in ("accepted", "validated")
+        }
+        if not active_docs:
+            self.chunks = []
             self._rebuild_index()
             self.save_index()
-            logger.info(f"Synchronized vector index with active database: {len(self.chunks)} chunks.")
-        except Exception as e:
-            logger.error(f"Failed to synchronize vector index with database: {e}")
+            return
 
-    def add_document_chunks(self, document_id: str, filename: str, chunks_data: List[Dict[str, Any]]):
-        """Adds or updates chunks for a document and rebuilds the vector index."""
+        db_chunks = (
+            db.query(ChunkRecord)
+            .filter(ChunkRecord.document_id.in_(active_docs.keys()))
+            .order_by(ChunkRecord.document_id.asc(), ChunkRecord.chunk_index.asc())
+            .all()
+        )
+        synced_chunks: List[Dict[str, Any]] = []
+        for idx, c in enumerate(db_chunks):
+            doc = active_docs[c.document_id]
+            synced_chunks.append({
+                "faiss_id": idx,
+                "chunk_id": c.id,
+                "document_id": c.document_id,
+                "filename": doc.filename,
+                "owner_id": doc.owner_id,
+                "access_level": doc.access_level or "internal",
+                "allowed_roles": doc.allowed_roles,
+                "chunk_index": c.chunk_index,
+                "page_number": c.page_number,
+                "content": c.content,
+                "content_hash": _compute_content_hash(c.content),
+                "token_count": c.token_count,
+            })
+
+        self.chunks = synced_chunks
+        self._rebuild_index()
+        self.save_index()
+        logger.info(f"Synchronized FAISS L2 vector store with SQLite: {len(self.chunks)} chunks.")
+
+    def add_document_chunks(
+        self,
+        document_id: str,
+        filename: str,
+        chunks_data: List[Dict[str, Any]],
+        owner_id: Optional[str] = None,
+        access_level: str = "internal",
+        allowed_roles: Optional[str] = None,
+    ):
+        """Adds or updates chunks for a document, encodes new chunks, rebuilds FAISS L2, and persists."""
         self.chunks = [c for c in self.chunks if c.get("document_id") != document_id]
 
         for c in chunks_data:
+            content = c["content"]
             self.chunks.append({
+                "faiss_id": len(self.chunks),
                 "chunk_id": c.get("chunk_id", f"{document_id}_{c['chunk_index']}"),
                 "document_id": document_id,
                 "filename": filename,
+                "owner_id": owner_id,
+                "access_level": access_level or "internal",
+                "allowed_roles": allowed_roles,
                 "chunk_index": c["chunk_index"],
                 "page_number": c.get("page_number", 1),
-                "content": c["content"],
-                "token_count": c.get("token_count", len(c["content"].split()))
+                "content": content,
+                "content_hash": _compute_content_hash(content),
+                "token_count": c.get("token_count", len(content.split())),
             })
 
         self._rebuild_index()
         self.save_index()
 
     def remove_document_chunks(self, document_id: str):
-        """Removes all chunks associated with a deleted document and updates the index."""
+        """Removes all chunks and FAISS vectors associated with a deleted document and persists."""
         initial_len = len(self.chunks)
+        removed_hashes = {
+            c.get("content_hash")
+            for c in self.chunks
+            if c.get("document_id") == document_id and c.get("content_hash")
+        }
         self.chunks = [c for c in self.chunks if c.get("document_id") != document_id]
         if len(self.chunks) != initial_len:
+            remaining_hashes = {c.get("content_hash") for c in self.chunks if c.get("content_hash")}
+            for obsolete_hash in removed_hashes - remaining_hashes:
+                self.embedding_cache.pop(obsolete_hash, None)
             self._rebuild_index()
             self.save_index()
 
-    def _rebuild_index(self):
-        """Rebuilds both the BM25 lexical index and the dense semantic concept vector space."""
-        if not self.chunks:
-            self.vectorizer = None
-            self.tfidf_matrix = None
-            self.bm25_model = BM25Index()
-            self.dense_model = DenseSemanticModel()
-            return
+    # ------------------------------------------------------------------
+    # Retrieval Stage 1: FAISS L2 Vector Search (with RBAC Filtering)
+    # ------------------------------------------------------------------
 
-        corpus = [c["content"] for c in self.chunks]
-        self.bm25_model.fit(corpus)
-        self.dense_model.fit(corpus)
-        self.vectorizer = self.dense_model.vectorizer
-        self.tfidf_matrix = self.dense_model.dense_matrix
+    def faiss_l2_search(
+        self,
+        query: str,
+        top_k: int = 5,
+        document_id: Optional[str] = None,
+        allowed_doc_ids: Optional[Set[str]] = None,
+        mode_label: str = "faiss_l2",
+    ) -> List[Dict[str, Any]]:
+        """
+        Retrieves chunks using Sentence Transformer query embedding and
+        explicit FAISS IndexFlatL2 (Euclidean L2 distance), enforcing document/user permissions.
+        """
+        if not query or not query.strip() or not self.chunks:
+            return []
 
-        logger.info(f"Rebuilt BM25 index and Dense Concept Vector Space with {len(self.chunks)} chunks.")
+        eligible_indices: Set[int] = set()
+        for idx, chunk in enumerate(self.chunks):
+            doc_id = chunk.get("document_id")
+            if document_id and doc_id != document_id:
+                continue
+            if allowed_doc_ids is not None and doc_id not in allowed_doc_ids:
+                continue
+            eligible_indices.add(idx)
 
-    def _expand_query(self, query: str) -> Tuple[str, List[str]]:
-        """Extracts morphological stems and domain synonyms for conceptual semantic matching."""
-        tokens = [t.lower().strip(".,;:?!'\"()[]{}") for t in query.split() if t.strip(".,;:?!'\"()[]{}")]
-        roots = set()
-        for t in tokens:
-            if t.endswith("ing") and len(t) > 5:
-                roots.add(t[:-3])
-            elif t.endswith("ly") and len(t) > 4:
-                roots.add(t[:-2])
-            elif t.endswith("ies") and len(t) > 4:
-                roots.add(t[:-3] + "y")
-            elif t.endswith("es") and len(t) > 4:
-                roots.add(t[:-2])
-            elif t.endswith("s") and not t.endswith("ss") and len(t) > 3:
-                roots.add(t[:-1])
+        if not eligible_indices:
+            return []
 
-        synonyms = set()
-        q_lower = query.lower()
-        if "telecommut" in q_lower or "work from home" in q_lower or "wfh" in q_lower:
-            synonyms.update(["remote", "work"])
-        if "healthcare" in q_lower or "medical care" in q_lower or "perks" in q_lower:
-            synonyms.update(["health", "insurance", "medical", "benefits"])
-        if "container" in q_lower:
-            synonyms.update(["docker", "containerization"])
-        if "database" in q_lower:
-            synonyms.update(["postgresql", "redis"])
-        if "protect" in q_lower or "security" in q_lower or "confidential" in q_lower:
-            synonyms.update(["encryption", "security", "protect", "tls", "aes"])
-        if "network" in q_lower or "transit" in q_lower:
-            synonyms.update(["transit", "network", "transmission", "tls"])
+        self._ensure_faiss_index()
+        if self.faiss_index is None or self.faiss_index.ntotal == 0:
+            return []
 
-        expansion_terms = list(roots.union(synonyms))
-        expanded_query = f"{query} {' '.join(expansion_terms)}" if expansion_terms else query
-        return expanded_query, expansion_terms
+        q_vec = self.encode_query(query)
+        search_k = int(self.faiss_index.ntotal)
+        distances, indices = self.faiss_index.search(q_vec, search_k)
+
+        results: List[Dict[str, Any]] = []
+        for faiss_idx, l2_sq in zip(indices[0], distances[0]):
+            if faiss_idx < 0 or faiss_idx not in eligible_indices:
+                continue
+            chunk = self.chunks[int(faiss_idx)]
+            l2_sq_val = max(0.0, float(l2_sq))
+            euclid_dist = math.sqrt(l2_sq_val)
+            bounded_score = round(1.0 / (1.0 + euclid_dist), 4)
+            results.append({
+                **chunk,
+                "faiss_id": int(faiss_idx),
+                "l2_distance": round(l2_sq_val, 4),
+                "euclidean_distance": round(euclid_dist, 4),
+                "score": bounded_score,
+                "faiss_rank": len(results) + 1,
+                "cross_encoder_score": None,
+                "rerank_position": None,
+                "matched_terms": _extract_highlight_terms(query, chunk.get("content", "")),
+                "retrieval_mode": mode_label,
+            })
+            if len(results) >= top_k:
+                break
+
+        return results
+
+    # ------------------------------------------------------------------
+    # Retrieval Stage 2: Cross-Encoder Reranking
+    # ------------------------------------------------------------------
+
+    def rerank_candidates(
+        self,
+        query: str,
+        candidates: List[Dict[str, Any]],
+        top_k: int = 5,
+        mode_label: str = "cross_encoder_reranked",
+    ) -> List[Dict[str, Any]]:
+        """
+        Re-ranks candidate chunks using the Sentence Transformers Cross-Encoder model
+        on (query, passage) pairs and deduplicates near-identical passages.
+        """
+        if not candidates or not query or not query.strip():
+            return []
+
+        reranker = self.get_cross_encoder()
+        pairs = [(query.strip(), c.get("content", "")) for c in candidates]
+        raw_logits = reranker.predict(pairs, show_progress_bar=False)
+
+        reranked: List[Dict[str, Any]] = []
+        for cand, raw_score in zip(candidates, raw_logits):
+            logit = float(raw_score)
+            clamped = max(-20.0, min(20.0, logit))
+            prob_score = round(1.0 / (1.0 + math.exp(-clamped)), 4)
+            reranked.append({
+                **cand,
+                "cross_encoder_score": round(logit, 4),
+                "score": prob_score,
+                "retrieval_mode": mode_label,
+            })
+
+        reranked.sort(key=lambda x: x["cross_encoder_score"], reverse=True)
+
+        deduped: List[Dict[str, Any]] = []
+        for item in reranked:
+            item_words = set(item.get("content", "").lower().split())
+            is_duplicate = False
+            for kept in deduped:
+                kept_words = set(kept.get("content", "").lower().split())
+                union_sz = len(item_words.union(kept_words))
+                if union_sz > 0 and (len(item_words.intersection(kept_words)) / union_sz) > 0.90:
+                    is_duplicate = True
+                    break
+            if not is_duplicate:
+                item["rerank_position"] = len(deduped) + 1
+                deduped.append(item)
+            if len(deduped) >= top_k:
+                break
+
+        return deduped
+
+    def reranked_search(
+        self,
+        query: str,
+        top_k: int = 5,
+        candidate_k: Optional[int] = None,
+        document_id: Optional[str] = None,
+        allowed_doc_ids: Optional[Set[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Full two-stage neural retrieval pipeline:
+        1. Sentence Transformer Query Embedding + FAISS L2 Vector Retrieval (candidate generation)
+        2. Cross-Encoder Pairwise Reranking (precision ranking)
+        """
+        if not query or not query.strip() or not self.chunks:
+            return []
+
+        fetch_k = candidate_k if candidate_k is not None else max(top_k * 4, 20)
+        candidates = self.faiss_l2_search(
+            query=query,
+            top_k=fetch_k,
+            document_id=document_id,
+            allowed_doc_ids=allowed_doc_ids,
+            mode_label="faiss_l2",
+        )
+        if not candidates:
+            return []
+
+        return self.rerank_candidates(
+            query=query,
+            candidates=candidates,
+            top_k=top_k,
+            mode_label="cross_encoder_reranked",
+        )
 
     def semantic_search(
         self,
         query: str,
         top_k: int = 5,
         document_id: Optional[str] = None,
-        allowed_doc_ids: Optional[Set[str]] = None
+        allowed_doc_ids: Optional[Set[str]] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Dense semantic concept search comparing query meaning with document chunks
-        in dense concept vector space. Returns cosine similarity.
-        """
-        if not query or not query.strip() or not self.chunks or self.dense_model.dense_matrix is None:
-            return []
-
-        # Conceptual query alignment expands domain synonyms for dense vector projection
-        expanded_query, _ = self._expand_query(query)
-        sims = self.dense_model.score_query(expanded_query)
-        if len(sims) == 0 or np.all(sims <= 0):
-            sims = self.dense_model.score_query(query)
-
-        scored = []
-        for idx, score in enumerate(sims):
-            chunk = self.chunks[idx]
-            if document_id and chunk.get("document_id") != document_id:
-                continue
-            if allowed_doc_ids is not None and chunk.get("document_id") not in allowed_doc_ids:
-                continue
-            if score > 0.01:
-                scored.append({
-                    **chunk,
-                    "score": round(float(score), 4),
-                    "semantic_score": round(float(score), 4),
-                    "retrieval_mode": "semantic"
-                })
-
-        scored.sort(key=lambda x: x["score"], reverse=True)
-        return scored[:top_k]
-
-    def keyword_search(
-        self,
-        query: str,
-        top_k: int = 5,
-        document_id: Optional[str] = None,
-        allowed_doc_ids: Optional[Set[str]] = None
-    ) -> List[Dict[str, Any]]:
-        """
-        Exact lexical term matching using BM25 ranking, term frequency, document length normalization,
-        and exact phrase bonus. Does NOT perform synonym expansion.
-        """
-        if not query or not query.strip() or not self.chunks:
-            return []
-
-        q_clean = query.strip()
-        q_tokens = self.bm25_model._tokenize(q_clean)
-        if not q_tokens:
-            return []
-
-        scored = []
-        for idx, chunk in enumerate(self.chunks):
-            if document_id and chunk.get("document_id") != document_id:
-                continue
-            if allowed_doc_ids is not None and chunk.get("document_id") not in allowed_doc_ids:
-                continue
-
-            bm25_score, matched_terms = self.bm25_model.score_query(q_clean, idx, chunk["content"])
-            if bm25_score > 0.05 and matched_terms:
-                max_expected = max(4.0, len(q_tokens) * 2.8)
-                norm_score = min(0.9999, bm25_score / max_expected)
-                scored.append({
-                    **chunk,
-                    "score": round(float(norm_score), 4),
-                    "keyword_score": round(float(bm25_score), 4),
-                    "matched_terms": matched_terms,
-                    "retrieval_mode": "keyword"
-                })
-
-        scored.sort(key=lambda x: x["keyword_score"], reverse=True)
-        return scored[:top_k]
+        """Semantic Embedding Retrieval via Sentence Transformer + FAISS IndexFlatL2."""
+        return self.faiss_l2_search(
+            query=query,
+            top_k=top_k,
+            document_id=document_id,
+            allowed_doc_ids=allowed_doc_ids,
+            mode_label="faiss_l2",
+        )
 
     def hybrid_search(
         self,
@@ -451,94 +597,67 @@ class VectorIndexService:
         top_k: int = 5,
         document_id: Optional[str] = None,
         allowed_doc_ids: Optional[Set[str]] = None,
-        semantic_weight: float = 0.5,
-        keyword_weight: float = 0.5
+    ) -> List[Dict[str, Any]]:
+        """Primary Neural Retrieval Pipeline: Sentence Transformer + FAISS L2 + Cross-Encoder Reranking."""
+        return self.reranked_search(
+            query=query,
+            top_k=top_k,
+            document_id=document_id,
+            allowed_doc_ids=allowed_doc_ids,
+        )
+
+    def exact_match_reranked_search(
+        self,
+        query: str,
+        top_k: int = 5,
+        document_id: Optional[str] = None,
+        allowed_doc_ids: Optional[Set[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Hybrid retrieval combining semantic vector similarity and keyword search
-        using Reciprocal Rank Fusion (RRF), preserving provenance ranks, and deduplicating passages.
+        Filters authorized chunks matching exact case-insensitive query tokens and ranks
+        candidates using the Cross-Encoder neural relevance model.
         """
         if not query or not query.strip() or not self.chunks:
             return []
 
-        fetch_k = max(top_k * 3, 10)
-        semantic_results = self.semantic_search(
-            query, top_k=fetch_k, document_id=document_id, allowed_doc_ids=allowed_doc_ids
+        tokens = [
+            t.strip("-")
+            for t in re.findall(r'[a-zA-Z0-9_\-]{2,}', query.lower())
+            if len(t.strip("-")) >= 2 and t.strip("-") not in _HIGHLIGHT_STOPS
+        ]
+        if not tokens:
+            tokens = [t.strip("-") for t in re.findall(r'[a-zA-Z0-9_\-]{2,}', query.lower()) if len(t.strip("-")) >= 2]
+        if not tokens:
+            return []
+
+        matched_candidates: List[Dict[str, Any]] = []
+        for idx, chunk in enumerate(self.chunks):
+            doc_id = chunk.get("document_id")
+            if document_id and doc_id != document_id:
+                continue
+            if allowed_doc_ids is not None and doc_id not in allowed_doc_ids:
+                continue
+            c_lower = chunk.get("content", "").lower()
+            hits = [t for t in tokens if t in c_lower]
+            if hits:
+                matched_candidates.append({
+                    **chunk,
+                    "faiss_id": chunk.get("faiss_id", idx),
+                    "l2_distance": None,
+                    "euclidean_distance": None,
+                    "faiss_rank": None,
+                    "matched_terms": hits,
+                })
+
+        if not matched_candidates:
+            return []
+
+        return self.rerank_candidates(
+            query=query,
+            candidates=matched_candidates,
+            top_k=top_k,
+            mode_label="exact_cross_encoder",
         )
-        keyword_results = self.keyword_search(
-            query, top_k=fetch_k, document_id=document_id, allowed_doc_ids=allowed_doc_ids
-        )
-
-        fused: Dict[str, Dict[str, Any]] = {}
-        rrf_k = 60
-
-        for rank, res in enumerate(semantic_results):
-            cid = res["chunk_id"]
-            if cid not in fused:
-                fused[cid] = {
-                    **res,
-                    "semantic_score": res.get("semantic_score", res["score"]),
-                    "keyword_score": None,
-                    "semantic_rank": rank + 1,
-                    "keyword_rank": None,
-                    "matched_terms": [],
-                    "rrf_raw": 0.0
-                }
-            fused[cid]["semantic_rank"] = rank + 1
-            fused[cid]["semantic_score"] = res.get("semantic_score", res["score"])
-            fused[cid]["rrf_raw"] += semantic_weight * (1.0 / (rrf_k + rank + 1))
-
-        for rank, res in enumerate(keyword_results):
-            cid = res["chunk_id"]
-            if cid not in fused:
-                fused[cid] = {
-                    **res,
-                    "semantic_score": None,
-                    "keyword_score": res.get("keyword_score", res["score"]),
-                    "semantic_rank": None,
-                    "keyword_rank": rank + 1,
-                    "matched_terms": res.get("matched_terms", []),
-                    "rrf_raw": 0.0
-                }
-            else:
-                fused[cid]["keyword_rank"] = rank + 1
-                fused[cid]["keyword_score"] = res.get("keyword_score", res["score"])
-                fused[cid]["matched_terms"] = res.get("matched_terms", [])
-            fused[cid]["rrf_raw"] += keyword_weight * (1.0 / (rrf_k + rank + 1))
-
-        # Tiebreaker: small bonus for exact query occurrence in chunk text
-        q_lower = query.lower().strip("?.,!")
-        for item in fused.values():
-            if q_lower and q_lower in item["content"].lower():
-                item["rrf_raw"] += 0.001
-
-        max_rrf = (semantic_weight + keyword_weight) / (rrf_k + 1)
-        final_list = list(fused.values())
-        for item in final_list:
-            norm_score = min(0.9999, item["rrf_raw"] / max_rrf)
-            item["score"] = round(float(norm_score), 4)
-            item["retrieval_mode"] = "hybrid_rrf"
-
-        final_list.sort(key=lambda x: x["score"], reverse=True)
-
-        # Deduplicate identical or near-identical passages (> 88% token overlap)
-        deduped: List[Dict[str, Any]] = []
-        for item in final_list:
-            item_words = set(item["content"].lower().split())
-            is_duplicate = False
-            for kept in deduped:
-                kept_words = set(kept["content"].lower().split())
-                intersection = len(item_words.intersection(kept_words))
-                union = len(item_words.union(kept_words))
-                if union > 0 and (intersection / union) > 0.88:
-                    is_duplicate = True
-                    break
-            if not is_duplicate:
-                deduped.append(item)
-            if len(deduped) >= top_k:
-                break
-
-        return deduped
 
     def get_chunk_count(self) -> int:
         return len(self.chunks)

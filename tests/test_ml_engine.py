@@ -1,6 +1,6 @@
 """
 Automated Tests for Machine Learning Engine and API Endpoints.
-Verifies TF-IDF Vectorization, Cosine Similarity calculations, and K-Means clustering.
+Verifies Sentence Transformer Embeddings, Euclidean L2 Distance Ranking, and K-Means clustering.
 """
 
 import pytest
@@ -12,7 +12,7 @@ client = TestClient(app)
 
 
 def test_ml_engine_direct_similarity():
-    """Verify ML Engine direct cosine similarity calculation using scikit-learn."""
+    """Verify ML Engine Sentence Transformer Euclidean L2 distance ranking."""
     query = "remote work and work from home policy"
     documents = [
         "Employees may work from home up to two days per week under the flexible remote work policy.",
@@ -21,15 +21,13 @@ def test_ml_engine_direct_similarity():
     ]
     results = ml_engine.compute_similarity(query, documents)
     assert len(results) == 3
-    # The first document (remote work) should have the highest similarity score
     assert results[0]["document_index"] == 0
-    assert results[0]["similarity_score"] > 0.1
-    # Financial or deployment docs should score lower
+    assert results[0]["l2_distance"] < results[2]["l2_distance"]
     assert results[0]["similarity_score"] > results[2]["similarity_score"]
 
 
 def test_ml_engine_direct_clustering():
-    """Verify ML Engine K-Means unsupervised clustering groups documents appropriately."""
+    """Verify ML Engine K-Means unsupervised clustering over dense embeddings."""
     documents = [
         "Python machine learning neural networks deep learning models.",
         "FastAPI python rest api backend microservices endpoint.",
@@ -39,8 +37,7 @@ def test_ml_engine_direct_clustering():
     cluster_res = ml_engine.cluster_documents(documents, num_clusters=2)
     assert cluster_res["clusters_count"] == 2
     assert len(cluster_res["clusters"]) == 2
-    assert cluster_res["algorithm"] == "K-Means (Unsupervised Clustering)"
-    # Each cluster should have members
+    assert cluster_res["algorithm"] == "K-Means on Sentence Transformer Embeddings"
     assert sum(c["member_count"] for c in cluster_res["clusters"]) == 4
 
 

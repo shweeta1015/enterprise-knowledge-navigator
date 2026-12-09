@@ -49,14 +49,17 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./data/knowledge_navigator.db"
 
     # AI Model Providers & VLM Configuration
-    LLM_PROVIDER: str = "groq"
-    LLM_MODEL: str = "llama-3.3-70b-versatile"
+    LLM_PROVIDER: str = "gemini"
+    LLM_MODEL: str = "gemini-2.5-flash"
     VLM_PROVIDER: str = "gemini"
     VLM_MODEL: str = "gemini-2.5-flash"
     VLM_TIMEOUT_SECONDS: float = 20.0
     AGENT_TIMEOUT_SECONDS: float = 30.0
-    EMBEDDING_PROVIDER: str = "huggingface"
+    EMBEDDING_PROVIDER: str = "sentence-transformers"
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    RERANKER_PROVIDER: str = "sentence-transformers"
+    RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    FAISS_METRIC: str = "L2"
 
     # API Keys
     GROQ_API_KEY: str = ""
@@ -82,7 +85,7 @@ class Settings(BaseSettings):
     OTP_MAX_ATTEMPTS: int = 5
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(Path(__file__).resolve().parent.parent.parent.parent / ".env"), ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"

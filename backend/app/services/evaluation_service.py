@@ -82,7 +82,7 @@ class EvaluationService:
         exp2_token = "sick leave" if has_northstar else "AES-256"
         t0 = time.perf_counter()
         allowed_admin = {d.id for d in db.query(DocumentRecord).filter(DocumentRecord.status == "indexed").all()}
-        search_res = vector_index_service.hybrid_search(query=q2, top_k=3, allowed_doc_ids=allowed_admin)
+        search_res = vector_index_service.reranked_search(query=q2, top_k=3, allowed_doc_ids=allowed_admin)
         l2 = round((time.perf_counter() - t0) * 1000, 2)
         latencies.append(l2)
         top_text = search_res[0].get("content", "") if search_res else ""
@@ -91,7 +91,7 @@ class EvaluationService:
             "id": "SC-02",
             "test_case": "Relevant Evidence Retrieval",
             "input_question": q2,
-            "expected_behaviour": f"Hybrid RRF retrieval returns passage containing '{exp2_token}' as top evidence.",
+            "expected_behaviour": f"FAISS L2 + Cross-Encoder reranking returns passage containing '{exp2_token}' as top evidence.",
             "actual_behaviour": (
                 f"Retrieved {len(search_res)} chunk(s); top source: {search_res[0].get('filename')} (p.{search_res[0].get('page_number')})"
                 if search_res else "0 chunks retrieved"

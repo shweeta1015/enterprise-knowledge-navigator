@@ -446,10 +446,10 @@ def test_validation_agent_timeout_handling():
 # ============================================================================
 
 def test_retrieval_agent_failure_resilience():
-    """Verify Retrieval & Answer Agent handles retrieval service failure cleanly with safe abstention."""
+    """Verify Retrieval & Answer Agent handles FAISS L2 retrieval failure cleanly with safe abstention."""
     db = SessionLocal()
     try:
-        with patch.object(vector_index_service, "hybrid_search", side_effect=RuntimeError("Simulated vector store failure")):
+        with patch.object(vector_index_service, "faiss_l2_search", side_effect=RuntimeError("Simulated vector store failure")):
             res = retrieval_answer_agent.run(
                 db=db,
                 question="What encryption standard is used for data at rest?",

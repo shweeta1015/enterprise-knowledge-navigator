@@ -23,11 +23,13 @@ langchain-core>=1.0.0
 google-genai>=1.0.0
 groq>=1.0.0
 
-# Machine Learning, Semantic Search & Retrieval
+# Machine Learning, Dense Semantic Embeddings, FAISS & Cross-Encoder Reranking
+sentence-transformers>=3.0.0
+faiss-cpu>=1.8.0
+torch>=2.0.0
 scikit-learn>=1.5.0
 scipy>=1.14.0
 numpy>=2.0.0
-# Optional Dense Neural Embeddings: sentence-transformers>=3.0.0 (requires torch)
 
 # Authentication & Security
 PyJWT>=2.8.0

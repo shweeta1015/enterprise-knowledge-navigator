@@ -49,6 +49,9 @@ def get_health_check(db: Session = Depends(get_db)):
         active_providers={
             "llm_provider": settings.LLM_PROVIDER,
             "embedding_provider": settings.EMBEDDING_PROVIDER,
+            "embedding_model": settings.EMBEDDING_MODEL,
+            "reranker_model": settings.RERANKER_MODEL,
+            "vector_index": "FAISS IndexFlatL2 (Euclidean L2)",
         }
     )
 
@@ -68,8 +71,9 @@ def get_system_info():
             "Vision-Language Model (VLM) Document Understanding (Gemini / pypdfium2)",
             "Pydantic Validation & Configuration",
             "Relational Storage & Schema Verification (SQLite)",
-            "Hybrid Search (BM25 Lexical + Dense Vector RRF Fusion)",
-            "Machine Learning TF-IDF Vectorization & K-Means Clustering (scikit-learn)",
+            "Semantic Embedding Retrieval (Sentence Transformers: all-MiniLM-L6-v2)",
+            "FAISS Vector Retrieval (Explicit IndexFlatL2 Euclidean Distance)",
+            "Cross-Encoder Reranking (ms-marco-MiniLM-L-6-v2)",
             "Scenario-Based Retrieval & Evidence Verification Evaluation",
             "Role-Based Access Control & Audit Logging"
         ],
